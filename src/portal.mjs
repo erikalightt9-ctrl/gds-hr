@@ -16,8 +16,9 @@ import { explanationsDue, EXPLAIN_AFTER_MINUTES, explainFrom } from './late-expl
 import { payDateFor, payslipReleased, manilaNow } from './paydays.mjs';
 import { reasonsFor } from './live-reasons.mjs';
 import { leaveReference, approvedTimeIn } from './attendance-requests.mjs';
+import { fileOvertime } from './overtime.mjs';
 
-export const clockSchema = z.object({ kind: z.enum(['in', 'out']), requestId: z.string().uuid(), latitude: z.number().finite().min(-90).max(90), longitude: z.number().finite().min(-180).max(180), accuracy: z.number().finite().min(0).max(100000), capturedAt: z.string().datetime(), mode: z.enum(['office', 'outside']).default('office'), reason: z.string().trim().max(500).default(''),
+export const clockSchema = z.object({ kind: z.enum(['in', 'out']), requestId: z.string().uuid(), latitude: z.number().finite().min(-90).max(90), longitude: z.number().finite().min(-180).max(180), accuracy: z.number().finite().min(0).max(100000), capturedAt: z.string().datetime(), mode: z.enum(['office', 'outside']).default('office'), reason: z.string().trim().max(500).default(''), overtimeReason: z.string().trim().max(500).default(''),
   // Off-site work: the address shown to the employee and confirmed (or corrected) by them; the device connection as the
   // browser reports it (Android only; empty elsewhere).
   address: z.string().trim().max(500).default(''), addressConfirmed: z.boolean().default(false),
@@ -110,6 +111,21 @@ export function flexibleReasonNeeded(employee, workplace, date, kind, time) {
   if (kind === 'out' && (hmMin(time) < hmMin(end) || hmMin(time) > hmMin(end) + 30)) return `your time out at ${ampm(time)} is outside office hours (${hours})`;
   return '';
 }
+// Overtime reason at time out (Dec 1, 2026, HR; attendance profile overtimeReasonAtTimeOut, e.g. drivers): a time out more
+// than OT_REASON_AFTER minutes after the scheduled time out on a scheduled workday asks why, unless overtime is already
+// filed for the day. The answer becomes a pending overtime application (scheduled time out to time out) for HR.
+export const OT_REASON_PREFIX = 'Overtime reason:', OT_REASON_AFTER = 60;
+export function overtimeReasonNeeded(store, state, employee, workplace, workDate, day, time) {
+  if (!workplace?.overtimeReasonAtTimeOut || isRest(employee, workDate)) return null;
+  const s = scheduleOn(employee, workplace, workDate, ruleOn(state, workDate));
+  if (!s.end || s.flexible || !s.start) return null;
+  let end = hmMin(s.end); if (end <= hmMin(s.start)) end += 1440;
+  const past = hmMin(time) + (day !== workDate ? 1440 : 0) - end;
+  if (past <= OT_REASON_AFTER) return null;
+  const filed = store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='overtime_requests'").get()
+    && store.db.prepare("SELECT data FROM overtime_requests WHERE employee_id=? AND date=?").all(employee.id, workDate).some(r => ['pending', 'approved'].includes(JSON.parse(r.data).status));
+  return filed ? null : { end: s.end, message: `${OT_REASON_PREFIX} your time out at ${ampm(time)} is more than 1 hour after your scheduled time out (${ampm(s.end)}). Say what the overtime work was for.` };
+}
 export function punch(store, actor, input, now = new Date(), { ip = '', userAgent = '' } = {}) {
   const employee = ownEmployee(store, actor), value = clockSchema.parse(input);
   if (remittanceOnlyIds(store).has(employee.id)) throw new AppError('This account does not use time in / out.');
@@ -125,7 +141,8 @@ export function punch(store, actor, input, now = new Date(), { ip = '', userAgen
   const detected = value.mode === 'outside' ? cachedAddress(store, value.latitude, value.longitude) : null;
   if (value.mode === 'outside' && !value.addressConfirmed) throw new AppError('Check the address shown and confirm your location before submitting.');
   if (value.mode === 'outside' && !value.address && !detected) throw new AppError('Your address could not be found automatically. Type the address where you are, then confirm it.');
-  return store.transaction(() => {
+  let overtimeFiling = null;
+  const recorded = store.transaction(() => {
     const retry = store.db.prepare('SELECT data,employee_id FROM clock_events WHERE id=?').get(value.requestId);
     if (retry) { if (retry.employee_id !== employee.id || JSON.parse(retry.data).kind !== value.kind) throw new AppError('Clock request does not belong to this employee.', 403); return JSON.parse(retry.data); }
     // Off-site work leaves time to read and confirm the address (5 minutes); office time in / out 2 minutes.
@@ -156,11 +173,15 @@ export function punch(store, actor, input, now = new Date(), { ip = '', userAgen
     const workDate = clockIn?.workDate || day;
     const flexReason = flexibleReasonNeeded(employee, workplace, workDate, value.kind, local(now).slice(11, 16));
     if (flexReason && value.mode !== 'outside' && value.reason.length < 5) throw new AppError(`${FLEX_REASON_PREFIX} ${flexReason}. Give the reason (for example the event and its call time).`);
+    const otNeed = value.kind === 'out' ? overtimeReasonNeeded(store, state, employee, workplace, workDate, day, local(now).slice(11, 16)) : null;
+    if (otNeed && value.overtimeReason.length < 5) throw new AppError(otNeed.message);
+    if (otNeed) overtimeFiling = { date: workDate, startTime: otNeed.end, endTime: local(now).slice(11, 16), reason: value.overtimeReason };
     if (state.runs.some(r => r.start <= workDate && r.end >= workDate && r.rows.some(row => row.employeeId === employee.id))) throw new AppError('This attendance belongs to posted payroll. Contact HR.');
     const event = { id: value.requestId, employeeId: employee.id, kind: value.kind, workDate, time: local(now).slice(11, 16), latitude: value.latitude, longitude: value.longitude, accuracy: value.accuracy, capturedAt: value.capturedAt, recordedAt: now.toISOString(), synchronizedAt: new Date().toISOString(), geofence: geofence(value, workplace), onOfficeNetwork: network.office, inOfficeArea: officeArea, ...(value.mode === 'outside' ? { outOfOffice: true, reason: value.reason } : flexReason && value.reason ? { flexibleReason: true, reason: value.reason } : {}), approvedLocation: workplace.approvedLocation || '', clockInId: clockIn?.id || null,
       attendanceType: value.mode === 'outside' ? 'offsite' : 'office', accuracyLimit: limit,
       network: { verified: network.office, configured: network.configured, ip: String(ip || '').replace(/^::ffff:/, '').slice(0, 64), connection: value.connection },
       device: { userAgent: String(userAgent || '').slice(0, 300) },
+      ...(overtimeFiling ? { overtimeReason: value.overtimeReason } : {}),
       address: value.mode === 'outside' ? value.address || detected.formatted : null, addressDetected: detected?.formatted || '', addressParts: detected?.parts || null, addressSource: detected?.source || '',
       addressCorrected: value.mode === 'outside' && !!detected && !!value.address && normal(value.address) !== normal(detected.formatted),
       ...(additional || clockIn?.additionalSession ? { additionalSession: true } : {}),
@@ -200,6 +221,11 @@ export function punch(store, actor, input, now = new Date(), { ip = '', userAgen
     store.log(actor, `time-${value.kind}`, 'clock', event.id, null, event);
     return event;
   });
+  // The overtime reason becomes a pending overtime application (HR approves the hours); the time out stands either way.
+  if (overtimeFiling && !recorded.overtimeFiled) {
+    try { fileOvertime(store, actor, overtimeFiling); return { ...recorded, overtimeFiled: true }; } catch (error) { store.notify(null, `${employee.name}: overtime reason given at time out (${overtimeFiling.date} ${overtimeFiling.startTime}-${overtimeFiling.endTime}: ${overtimeFiling.reason}) could not be filed automatically: ${error.message}`); }
+  }
+  return recorded;
 }
 // A time in from an earlier day left open for more than 16 hours is a forgotten time out: it no longer blocks today's
 // time in. It stays open (missing time out) until HR records the correct time out.

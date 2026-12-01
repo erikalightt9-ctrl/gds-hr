@@ -443,6 +443,13 @@ export function createPortal(ctx) {
       confirmBox(`Time ${kind} submitted`, `Your <strong>${extra.mode === 'outside' ? 'off-site work ' : ''}time ${kind}</strong> at <strong>${recordedAt}</strong> was recorded with your location${extra.mode === 'outside' ? ' and your reason' : ''}.${kind === 'in' ? '<br>Remember to time out at the end of your shift.' : '<br>Thank you, have a good rest!'}`);
     } catch (error) {
       if (!/fetch|network|connect/i.test(error.message)) pendingClock = null; dirty = false; button.disabled = false;
+      // Time out more than 1 hour after the schedule (Dec 1, 2026): ask the overtime reason, then record the time out with it.
+      if (/^Overtime reason:/.test(error.message)) {
+        button.textContent = `Time ${kind}`;
+        openDialog('Reason for your overtime', `<form id="ot-reason" class="dialog-body"><p>${esc(error.message.replace(/^Overtime reason:\s*/, ''))}</p><label class="field">Overtime reason<textarea name="reason" rows="3" minlength="5" maxlength="500" required placeholder="e.g. Drove the client from Makati back to BGC"></textarea></label><p class="legend">It is sent to HR as an overtime application for approval.</p><div class="dialog-actions"><button class="primary">Submit time out</button></div></form>`);
+        dialog.querySelector('#ot-reason').onsubmit = ev => { ev.preventDefault(); const overtimeReason = String(new FormData(ev.target).get('reason') || '').trim(); dialog.close(); clock(kind, button, { ...extra, overtimeReason }); };
+        return;
+      }
       // Flexible time outside office hours: ask for the reason, then record the same time in / out with it.
       if (extra.mode === 'office' && /^Flexible time:/.test(error.message)) {
         button.textContent = `Time ${kind}`;
@@ -455,7 +462,7 @@ export function createPortal(ctx) {
         button.textContent = `Time ${kind}`;
         // Nov 24, 2026: no extra box: the Off-site work time in / out opens at once (reason, location and address).
         toast('Not connected to the office Wi-Fi: continue with Off-site work.');
-        offsiteDialog(kind);
+        offsiteDialog(kind, extra.overtimeReason || '');
         return;
       }
       toast(error.message); button.textContent = `Retry time ${kind}`;
@@ -485,12 +492,13 @@ export function createPortal(ctx) {
   // Off-site work time in / out. GPS (high accuracy) -> the server finds the readable address -> the employee checks it,
   // may correct the wording (never the coordinates), confirms, and submits. Nothing is recorded until then.
   const OFFSITE_PURPOSES = ['Client meeting', 'Field work / site visit', 'Bank or government errand', 'Delivery or pick-up', 'Training or seminar', 'Work from home (approved)', 'Company event', 'Other'];
-  function offsiteDialog(kind) {
+  function offsiteDialog(kind, overtimeReason = '') {
     let reading = null, found = null;
     dirty = true;
     openDialog(`Off-site work time ${kind}`, `<form class="dialog-body form-grid" id="oof-form">
       <label class="field full">Purpose<select name="purpose" required><option value="">Choose the purpose…</option>${OFFSITE_PURPOSES.map(x => `<option>${x}</option>`).join('')}</select></label>
       <label class="field full">Reason / details<textarea name="details" required minlength="3" maxlength="450" placeholder="e.g. Meeting with ABC Corp. until 3 PM"></textarea></label>
+      ${kind === 'out' ? `<label class="field full" data-ot-reason ${overtimeReason ? '' : 'hidden'}>Overtime reason <small>your time out is more than 1 hour after your schedule; sent to HR for approval</small><textarea name="overtimeReason" minlength="5" maxlength="500" placeholder="e.g. Drove the client from Makati back to BGC">${esc(overtimeReason)}</textarea></label>` : ''}
       <div class="full oof-loc" data-oof-loc><p class="muted">Getting your exact location…</p></div>
       <label class="full oof-confirm"><input type="checkbox" name="confirm" required disabled> I confirm this is my current location</label>
       <p class="full oof-error" data-oof-error hidden></p>
@@ -537,12 +545,16 @@ export function createPortal(ctx) {
       const typed = String(f.get('address') || '').trim();
       submit.disabled = true; submit.textContent = 'Submitting…'; showError('');
       try {
-        await clockApi({ kind, requestId: crypto.randomUUID(), ...reading, mode: 'outside', reason, address: typed && typed !== found?.formatted ? typed : '', addressConfirmed: true, connection: connectionInfo() });
+        const otBox = form.elements.overtimeReason, ot = otBox && !otBox.closest('[hidden]') ? String(otBox.value || '').trim() : overtimeReason;
+        await clockApi({ kind, requestId: crypto.randomUUID(), ...reading, mode: 'outside', reason, address: typed && typed !== found?.formatted ? typed : '', addressConfirmed: true, connection: connectionInfo(), ...(ot ? { overtimeReason: ot } : {}) });
         const recordedAt = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date());
         dialog.close(); dirty = false; await refresh(); render();
         confirmBox(`Off-site time ${kind} submitted`, `Your <strong>off-site work time ${kind}</strong> at <strong>${recordedAt}</strong> was recorded at:<br><strong>${esc(typed || found?.formatted || '')}</strong>`);
       } catch (error) {
-        showError(/stale/i.test(error.message) ? 'Your location reading is more than 5 minutes old. Detect your location again, then submit.' : error.message);
+        // Time out more than 1 hour after the schedule: show the overtime reason box in this form.
+        const otWrap = form.querySelector('[data-ot-reason]');
+        if (/^Overtime reason:/.test(error.message) && otWrap) { otWrap.hidden = false; otWrap.querySelector('textarea').required = true; otWrap.querySelector('textarea').focus(); }
+        showError(/stale/i.test(error.message) ? 'Your location reading is more than 5 minutes old. Detect your location again, then submit.' : error.message.replace(/^Overtime reason:\s*/, 'Overtime: '));
         submit.textContent = `Submit off-site time ${kind}`; ready();
       }
     };
