@@ -16,14 +16,15 @@ function fixture(fullDayHours, days) {
 const days = [['2026-09-02', '07:49', '18:17'], ['2026-09-03', '09:30', '18:00'], ['2026-09-04', '08:00', '15:00']];
 const dayLoss = (row, d) => row.trace.filter(t => t.date === d && t.amount < 0 && (t.component === 'undertime' || (t.component === 'basic' && /Late|Undertime/.test(t.formula)))).length;
 
-test('with "whole day after 8 h", 8 hours worked or more is a whole day: no late or undertime', () => {
+test('with "whole day after 8 h", 8 hours worked or more is a whole day: no undertime, late still counts', () => {
   const on = fixture(8, days), off = fixture(null, days);
   try {
     const row = preview(on, '2026-09-01', '2026-09-15', false, ['EMP-001']).rows[0], plain = preview(off, '2026-09-01', '2026-09-15', false, ['EMP-001']).rows[0];
     assert.ok(dayLoss(plain, '2026-09-02') && dayLoss(plain, '2026-09-03'), 'without the setting the short days lose pay');
     assert.equal(dayLoss(row, '2026-09-02'), 0, '10.5 h worked: whole day');
-    assert.equal(dayLoss(row, '2026-09-03'), 0, 'late start but 8.5 h worked: whole day');
-    assert.ok(row.trace.some(t => t.date === '2026-09-03' && /whole day, no late or undertime/.test(t.formula)), 'explained in the trace');
+    assert.ok(row.late.some(l => l.date === '2026-09-03' && l.deduction > 0), 'late start: late still deducted (Dec 1, 2026, HR)');
+    assert.ok(!row.trace.some(t => t.date === '2026-09-03' && /^Undertime/.test(t.formula) && t.amount), 'but no undertime');
+    assert.ok(row.trace.some(t => t.date === '2026-09-03' && /no undertime \(late still counts\)/.test(t.formula)), 'explained in the trace');
     assert.ok(dayLoss(row, '2026-09-04') > 0, 'only 7 h worked: undertime still deducted');
   } finally { on.close(); off.close(); }
 });
