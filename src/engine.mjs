@@ -49,8 +49,9 @@ export function scheduleOn(employee, profile = {}, date, rule) {
     // Flexible time (whole schedule, Nov 24, 2026; e.g. event staff working to a call time): any start, never late;
     // the regular hours must be worked (undertime if fewer) and overtime counts after them (with an approved filing).
     // It applies on every workday; a day-specific schedule then only gives that day's hours and meal break.
-    flexible: !!override.flexible || !!profile.flexibleTime,
-    flexibleOT: !override.flexible && !!profile.flexibleTime,
+    // A work-from-home 'present' day is never late and has no overtime (Dec 1, 2026, HR), like a flexible day.
+    flexible: !!override.flexible || !!override.autoPresent || !!profile.flexibleTime,
+    flexibleOT: !override.flexible && !override.autoPresent && !!profile.flexibleTime,
     // Work-from-home day counted present without time in / out (e.g. Saturdays for office staff).
     autoPresent: !!override.autoPresent,
   };
@@ -363,6 +364,12 @@ export function calculatePayroll(state, start, end, pay13th = false, employeeIds
         || (decided ? { id: `decision:${e.id}:${d}`, decision: decided, treatment: { mode: ['credit', 'pay-recorded'].includes(decided.mode) ? 'credit' : 'hold', by: decided.by, note: `${DECISIONS[decided.mode]} — ${decided.note}` } } : null);
       const treatmentNote = dayCase ? `HR ${dayCase.decision ? 'payroll decision' : 'treatment'} by ${dayCase.treatment.by} (${dayCase.decision ? DECISIONS[dayCase.decision.mode].toLowerCase() : dayCase.treatment.mode === 'credit' ? 'credited pending verification' : 'held until corrected'}): ${dayCase.treatment.note}` : '';
       const noteDecided = () => { if (dayCase) validation.push({ date: d, status: 'decided', decision: dayCase.decision?.mode || dayCase.treatment.mode, by: dayCase.treatment.by, note: dayCase.treatment.note }); };
+      // Work-from-home 'present' day (Dec 1, 2026, HR): a time in / out on it never changes pay. It is paid as the WFH
+      // day (regular hours, never late, no undertime or overtime); the actual punches stay on record.
+      if ((record ? record.status === 'present' : openIn) && !state.leaves.some(l => l.employeeId === e.id && l.status === 'approved' && l.startDate <= d && l.endDate >= d)) {
+        const wfh = autoPresentRecord(e, attendanceProfile, d, r);
+        if (wfh) { trace.push({ component: 'basic', side: 'earnings', amount: 0, formula: `Work from home on ${d}: time in ${record?.timeIn || openIn.time} recorded; paid as the regular work-from-home day`, sourceKind: 'attendance', sourceId: record?.id || openIn.id, date: d }); record = wfh; }
+      }
       if (!record && openIn && dayCase?.treatment.mode === 'hold') noteDecided();
       if (!record && openIn && dayCase?.treatment.mode === 'hold') trace.push({ component: 'basic', side: 'earnings', amount: 0, formula: `Time in ${openIn.time} on ${d} with no time out: ${treatmentNote}`, sourceKind: 'attendance-cases', sourceId: dayCase.id, date: d });
       else if (!record && openIn) {
