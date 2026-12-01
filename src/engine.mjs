@@ -557,7 +557,14 @@ export function calculatePayroll(state, start, end, pay13th = false, employeeIds
       });
       if (belowBlock) trace.push({ component: 'regularOT', side: 'earnings', amount: 0, formula: `${belowBlock} min overtime not paid: overtime counts in whole 30-minute blocks`, sourceKind: 'attendance', sourceId: record.id, date: d });
       if (unfiledMinutes) trace.push({ component: 'regularOT', side: 'earnings', amount: 0, formula: `${round(unfiledMinutes / 60)} h after the schedule${approvedOTMinutes ? ` outside the approved overtime period or beyond the ${round(approvedOTMinutes / 60)} h approved` : ''} without approved overtime filing: not paid`, sourceKind: 'attendance', sourceId: record.id, date: d, quantity: round(unfiledMinutes / 60) });
-      for (const g of groups.values()) {
+      // Rest day worked with "whole day after N hours" (drivers; Dec 1, 2026, HR): at least N hours = 1 regular day at the
+      // daily rate, no rest-day premium, overtime or night differential. Fewer hours keep the usual rest-day rule.
+      const restWholeDay = kind === 'rest' && !perDayWorked && fullDayHours > 0 && minutes.length >= fullDayHours * 60;
+      if (restWholeDay) {
+        add(earnings, 'restDay', daily, `Rest day worked ${round(minutes.length / 60)} h (at least ${fullDayHours} h): 1 regular day × ${round(daily)}, no rest-day premium or overtime`, record, d, 1, 1);
+        workBreakdown.push({ date: d, classification: 'rest', overtime: false, night: false, hours: round(minutes.length / 60), dayMultiplier: 1, otMultiplier: 1, nightMultiplier: 1, combinedMultiplier: 1, sourceId: record.id });
+      }
+      if (!restWholeDay) for (const g of groups.values()) {
         const mult = dayRate(g.c, r), overtime = g.c === 'ordinary' ? r.ordinaryOT : r.premiumOT;
         const fullRate = mult * (g.ot ? overtime : 1), hours = g.count / 60;
         let component = g.c.startsWith('special') ? (g.ot ? 'specialOT' : 'specialHoliday') : g.c.startsWith('regular') || g.c.startsWith('double') ? (g.ot ? 'regularHolidayOT' : 'regularHoliday') : g.c.startsWith('other') ? (g.ot ? 'otherOT' : 'otherHoliday') : g.c === 'rest' ? (g.ot ? 'restOT' : 'restDay') : g.ot ? 'regularOT' : 'basic';
