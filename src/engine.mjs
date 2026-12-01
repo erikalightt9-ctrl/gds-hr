@@ -481,11 +481,11 @@ export function calculatePayroll(state, start, end, pay13th = false, employeeIds
       // waive-late switch work as before. Earlier dates keep the offset.
       const lateOffset = d >= LATE_OFFSET_ENDS && lateMinutes >= graceMinutes ? 0 : (record.offsetMinutes || 0);
       const workedAfter = Math.max(0, Math.min(lateMinutes, minutes.length + lateMinutes + leaveCoverMinutes - normalHours * 60));   // shown to HR only
-      // Whole day after N hours worked (attendance profile fullDayHours, e.g. 8 for drivers; Dec 1, 2026, HR): no late or
-      // undertime that day. Not on a half-day leave day or a rest day.
+      // Whole day after N hours worked (attendance profile fullDayHours, e.g. 8 for drivers; Dec 1, 2026, HR): no
+      // undertime that day (late still counts; HR, Dec 1, 2026). Not on a half-day leave day or a rest day.
       const fullDayHours = Number(attendanceProfile?.fullDayHours) || 0, wholeDay = fullDayHours > 0 && !rest && !half && minutes.length >= fullDayHours * 60;
-      if (wholeDay && (lateMinutes > 0 || minutes.length < normalHours * 60)) trace.push({ component: 'basic', side: 'earnings', amount: 0, formula: `${round(minutes.length / 60)} h worked on ${d} (at least ${fullDayHours} h): whole day, no late or undertime`, sourceKind: 'attendance', sourceId: record.id, date: d });
-      const deductibleMinutes = wholeDay || record.exception || manual?.waiveLate || withinGrace ? 0 : Math.max(0, lateMinutes - lateOffset);
+      if (wholeDay && minutes.length + lateMinutes < normalHours * 60) trace.push({ component: 'basic', side: 'earnings', amount: 0, formula: `${round(minutes.length / 60)} h worked on ${d} (at least ${fullDayHours} h): no undertime (late still counts)`, sourceKind: 'attendance', sourceId: record.id, date: d });
+      const deductibleMinutes = record.exception || manual?.waiveLate || withinGrace ? 0 : Math.max(0, lateMinutes - lateOffset);
       // Unoffset late time is converted to a fraction of the scheduled day and taken off the days credited for pay.
       const dayMinutes = normalHours * 60, lostDay = r.deductLate ? deductibleMinutes / dayMinutes : 0, deduction = round(lostDay * adjDaily);
       late.push({ date: d, scheduledTime: record.scheduledIn, actualTime: record.timeIn, lateMinutes, approvedOffset: record.offsetMinutes, withinGrace, workedOffset: 0, workedAfter, validExplanation: record.exception, explanation: record.explanation, deductibleMinutes: r.deductLate ? deductibleMinutes : 0, dayFraction: Math.round(lostDay * 10000) / 10000, deduction, sourceId: record.id });
