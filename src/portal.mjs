@@ -282,6 +282,18 @@ export function applyLeave(store, actor, input) {
     if (split.invalidDate) throw new AppError(`The leave time on ${split.invalidDate} is outside your work schedule. Check the start and end times.`);
     const { countedDates, partialDates } = split;
     if (!countedDates.length) throw new AppError('Choose at least one eligible leave day.');
+    // Paid leave with credits (SIL, vacation, ...) cannot be filed beyond the credits left after pending requests
+    // (Dec 2, 2026, HR): the employee files those dates as Unpaid Leave / Absent instead.
+    if (type.balanceRequired) {
+      const held = { ...state, leaves: state.leaves.map(l => l.employeeId === employee.id && l.typeId === type.id && l.status === 'pending' ? { ...l, status: 'approved' } : l) };
+      const reservation = { employeeId: employee.id, typeId: type.id, status: 'approved', partialDates, countedDates: [] };
+      held.leaves.push(reservation);
+      for (const day of countedDates) {
+        const left = leaveBalance(held, employee, type, day).available;
+        if (left < leaveFraction(reservation, day)) throw new AppError(`Not enough ${type.name} credits: ${left} day${left === 1 ? '' : 's'} left${countedDates.length > 1 ? ` on ${day}` : ''} (pending requests included). File these dates as Unpaid Leave / Absent instead.`);
+        reservation.countedDates.push(day);
+      }
+    }
     const leave = { id: randomUUID(), reference: leaveReference(store), employeeId: employee.id, typeId: type.id, startDate: value.startDate, endDate: value.endDate, startTime: value.startTime, endTime: value.endTime, reason: value.reason, days: split.days, countedDates, partialDates, documentReference: value.documentId, eligibilityVerified: false, status: 'pending', proofStatus: value.documentId ? 'submitted' : '', proofNote: '', proofReviewedBy: '', proofReviewedAt: '' };
     state.leaves.push(leave); state.version++; store.write(state); store.log(actor, 'apply', 'leaves', leave.id, null, leave); return leave;
   });
