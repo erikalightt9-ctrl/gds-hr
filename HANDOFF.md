@@ -389,3 +389,4 @@ The current user is continuing work on the GDS CAPITAL INC. HR application in th
 - Most recent full test run: 443 tests passing (Dec 1, 2026).
 - Drivers' rest day (Dec 1, 2026, HR; engine restWholeDay; tests/full-day-hours.test.mjs): with 'Whole day after N hours' set, a rest day worked at least N hours is paid as 1 regular day at the daily rate (restDay line), with no rest-day premium, rest-day overtime or night differential. Fewer hours keep the usual rest-day rule. Needs a live server restart.
 - Most recent full test run: 444 tests passing (Dec 1, 2026).
+- Celebrations card (Dec 2, 2026, HR; portal-hr.js celebrations, .cg-greet): title 'Celebrations this <month>'; each person shows the greeting beside the date: birthday '🎂 Happy Birthday!', work anniversary '🏆 Congratulations on N years with us!'. One employee's preferred name corrected in the 201 personal profile (audited; backup in data/backups). Static files only.
