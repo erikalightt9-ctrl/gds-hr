@@ -360,7 +360,7 @@ const thirteenthUi = createThirteenthPage({ ...hrCtx, downloads: k => downloads(
 let clockRecordsUi = null;
 const loadClockRecords = async () => clockRecordsUi || (clockRecordsUi = (await import('./clock-records-ui.js')).createClockRecordsUi({ api, esc, badge, openDialog, employees: () => state.employees, today }));
 const overtimeUi = createOvertimeUi({ api, esc, toast, openDialog, dialog, badge, canDecide: () => ['admin', 'hr'].includes(auth.user.role), employees: () => state.employees, onChanged: () => refresh() });
-const contributionsUi = createContributionsPage({ ...hrCtx, ratesPanel: () => (latestRules() ? contributionsSection(latestRules(), { esc, table, badge }) : ''), editContribution: (id, onSaved) => contributionEditor.open(id, { onSaved }), employees: () => state.employees, canAdd: () => ['admin', 'hr'].includes(auth.user.role), canReopen: () => auth.user.role === 'admin' });
+const contributionsUi = createContributionsPage({ ...hrCtx, ratesPanel: () => (latestRules() ? contributionsSection(latestRules(), { esc, table, badge }) : ''), editContribution: (id, onSaved) => contributionEditor.open(id, { onSaved }), employees: () => state.employees, canAdd: () => ['admin', 'hr'].includes(auth.user.role), canReopen: () => auth.user.role === 'admin', rules: () => state.rules });
 // Loaded on first use, so the rest of the app never depends on these files being served (e.g. before a restart).
 let birUi = null, disciplineUi = null, reportLibrary = null, benefitsUi = null;
 const loadBenefits = async () => benefitsUi || (benefitsUi = (await import('./benefits-ui.js')).createBenefitsPage({ ...hrCtx }));

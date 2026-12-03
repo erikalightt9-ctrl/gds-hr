@@ -5614,3 +5614,5 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 .ota-tools .ota-generate:hover { background: #b51f1f !important; }
 .ota-tools .ota-generate:disabled { opacity: .6; cursor: wait; }
 .ota-tools .ota-generate svg { width: 18px; height: 18px; }
+/* Contribution month edit: the SSS bracket used for the employer share (Dec 3, 2026). */
+.cm-er-note { margin: -4px 0 4px; padding: 8px 10px; border-radius: 8px; background: #eef4ff; color: #14306e; font-size: 12.5px; }
