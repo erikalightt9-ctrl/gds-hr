@@ -52,7 +52,7 @@ function addressee(store, recipients) {
 }
 function render(store, content, draft) {
   const company = content.company || 'GDS CAPITAL INC.';
-  const from = !content.publishedBy || content.publishedBy === 'system' ? 'Human Resources Department' : fullNameOf(store, content.publishedBy);
+  const from = !content.publishedBy || content.publishedBy === 'system' ? 'Human Resources Department' : (content.signatory || fullNameOf(store, content.publishedBy));
   const fields = [['Ref. no.', content.reference || (draft ? 'Assigned on issue' : '-')], ['Date', longDate(content.issueDate)], ...(content.effectiveDate ? [['Effective', longDate(content.effectiveDate)]] : []), ['Category', content.category || '-'], ['To', addressee(store, content.recipients)], ['From', draft ? 'Human Resources Department' : from], ['Subject', content.title]];
   const files = (content.attachments || []).map(a => a.name);
   const body = String(content.body || '').replace(/\r\n/g, '\n') + (files.length ? `\n\nAttachments (open them in GDS TimeHub with this memo): ${files.join('; ')}` : '');

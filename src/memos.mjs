@@ -20,6 +20,8 @@ const memoSchema = z.object({
   issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the issue date.'), body: z.string().trim().min(1, 'Write the memo text.').max(20000),
   recipients: z.object({ mode: z.enum(['all', 'departments', 'employees']), departments: z.array(z.string().max(120)).max(100).default([]), employees: z.array(z.string().max(80)).max(1000).default([]) }).strict(),
   ackRequired: z.boolean().default(true), ackDeadline: dateField, effectiveDate: dateField, company: z.enum(MEMO_COMPANIES).default('GDS CAPITAL INC.'),
+  // Dec 3, 2026 (HR): name printed in From and the signature (e.g. 'Ms. Erika Hernando'); blank = the issuer's full name.
+  signatory: z.string().trim().max(120).default(''),
 }).strict();
 const read = (store, id) => { const row = store.db.prepare('SELECT data FROM memos WHERE id=?').get(id); if (!row) throw new AppError('Memo not found.', 404); return JSON.parse(row.data); };
 const write = (store, memo) => store.db.prepare('INSERT INTO memos(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(memo.id, JSON.stringify(memo));
@@ -103,7 +105,7 @@ export function startRevision(store, actor, id) {
     const memo = read(store, id);
     if (memo.status !== 'published') throw new AppError('Only issued memos can be revised.');
     const last = memo.versions.at(-1);
-    const updated = { ...memo, submitted: null, updatedAt: new Date().toISOString(), updatedBy: actor.username, draft: { title: last.title, category: last.category, reference: last.reference, issueDate: localToday(), body: last.body, recipients: last.recipients, ackRequired: last.ackRequired, ackDeadline: '', effectiveDate: last.effectiveDate || '', company: last.company || 'GDS CAPITAL INC.' } };
+    const updated = { ...memo, submitted: null, updatedAt: new Date().toISOString(), updatedBy: actor.username, draft: { title: last.title, category: last.category, reference: last.reference, issueDate: localToday(), body: last.body, recipients: last.recipients, ackRequired: last.ackRequired, ackDeadline: '', effectiveDate: last.effectiveDate || '', company: last.company || 'GDS CAPITAL INC.', signatory: last.signatory || '' } };
     write(store, updated); return updated;
   });
 }
