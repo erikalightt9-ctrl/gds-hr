@@ -5603,3 +5603,5 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 
 /* Government Contributions: the long headings wrap onto two lines so their columns stay narrow (Dec 3, 2026). */
 .gc-panel table thead th:nth-child(2), .gc-panel table thead th:nth-child(5), .gc-panel table thead th:nth-child(11) { width: 1%; min-width: 96px; white-space: nowrap !important; line-height: 1.25; }
+/* The Per Employee title is removed (Dec 3, 2026): the filters sit on the right of the panel head. */
+.gc-panel .panel-head.gc-head-plain { justify-content: flex-end; }
