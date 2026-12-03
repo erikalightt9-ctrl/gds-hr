@@ -1160,13 +1160,13 @@ function sourceSummary(r) {
   const e = r.earnings || {}, d = r.deductions || {}, q = r.quantities || {}, sumOf = (o, keys) => keys.reduce((t, k) => t + (o[k] || 0), 0);
   const rate = r.adjustmentRate || r.dailyRate || 0, holidayDays = Math.max(0, Math.min(r.holidayPay || 0, e.basic || 0));
   const basic = Math.round(((e.basic || 0) - holidayDays) * 100) / 100;
-  const OT = [['regularOT', 'regular'], ['restDay', 'rest day'], ['restOT', 'rest day OT'], ['specialOT', 'special holiday OT'], ['regularHolidayOT', 'regular holiday OT'], ['otherOT', 'other holiday OT']];
+  const OT = [['regularOT', 'Regular OT'], ['restDay', 'Rest Day'], ['restOT', 'Rest Day OT'], ['specialOT', 'Special Holiday OT'], ['regularHolidayOT', 'Regular Holiday OT'], ['otherOT', 'Other Holiday OT']];
   const HOL = ['specialHoliday', 'regularHoliday', 'otherHoliday'], premium = sumOf(e, HOL), OTHER = ['allowance', 'additional', 'thirteenth'];
-  const otHours = OT.reduce((t, [k]) => t + (e[k] ? q[k] || 0 : 0), 0), part = (keys, o) => keys.filter(k => o[k]).map(k => `${names[k] || label(k)} ₱${n2(o[k])}`).join(' · ');
+  const part = (keys, o) => keys.filter(k => o[k]).map(k => `${names[k] || label(k)} ₱${n2(o[k])}`).join(' · ');
   // [item, number, amount, hover detail]
   const earn = [
     ['Basic Salary', days(rate ? basic / rate : r.creditedDays ?? r.daysPresent), basic, rate ? `days credited × ₱${n2(rate)} daily rate` : ''],
-    ['Overtime Pay', hrs(otHours), sumOf(e, OT.map(([k]) => k)), OT.filter(([k]) => e[k]).map(([k, l]) => `${hrs(q[k])} ${l} ₱${n2(e[k])}`).join(' · ')],
+    ...OT.filter(([k]) => k === 'regularOT' || e[k]).map(([k, l]) => { const pct = q[k] && r.hourlyRate ? Math.round((e[k] || 0) / (q[k] * r.hourlyRate) * 100) : 0; return [l, `${hrs(e[k] ? q[k] : 0)}${pct ? ` × ${pct}%` : ''}`, e[k] || 0, pct ? `${hrs(q[k])} × ₱${n2(r.hourlyRate)} hourly × ${pct}%` : '']; }),
     ['Night Differential', hrs(e.nsd ? q.nsd : 0), e.nsd || 0, 'hours between 10 PM and 6 AM'],
     ['Leave Pay', days(e.leavePay ? r.paidLeaveDays ?? (rate ? e.leavePay / rate : 0) : 0), e.leavePay || 0, 'paid leave days'],
     ['Holiday Pay', days(holidayDays ? r.holidayDays ?? 0 : 0), holidayDays + premium, premium ? `holiday days ₱${n2(holidayDays)} + holiday-work premium ₱${n2(premium)}` : 'holiday days']
