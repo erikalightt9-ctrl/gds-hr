@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { calculatePayroll, dates, isRest, LATE_OFFSET_ENDS } from '../src/engine.mjs';
 import { defaultRules, initialState } from '../src/defaults.mjs';
 
-// From Nov 23, 2026 (HR): a late of 15 minutes or more is deducted in full even with an approved offset.
+// A late of 15 minutes or more is deducted in full even with an approved offset, on every date (HR Nov 23, 2026; all dates Dec 3, 2026).
 function state() {
   const s = initialState();
   s.rules = [{ ...defaultRules, id: 'r1', effectiveDate: '2026-01-01', approvedBy: 'admin', contributionsReviewed: true, dailyDivisor: 26 }];
@@ -15,9 +15,9 @@ function state() {
 const lateOn = (s, date, timeIn, extra = {}) => { Object.assign(s.attendance.find(x => x.date === date), { timeIn, ...extra }); return s; };
 const lateRow = (s, date) => calculatePayroll({ ...s, asOf: '2026-11-30' }, '2026-11-16', '2026-11-30').rows[0].late.find(l => l.date === date);
 
-test('from Nov 23, 2026 an offset no longer cancels a late of 15 minutes or more; earlier dates keep it', () => {
-  assert.equal(LATE_OFFSET_ENDS, '2026-11-23');
-  assert.equal(lateRow(lateOn(state(), '2026-11-20', '09:30', { offsetMinutes: 30 }), '2026-11-20').deductibleMinutes, 0, 'Nov 20: offset still applies');
+test('an offset never cancels a late of 15 minutes or more, whatever the date', () => {
+  assert.equal(LATE_OFFSET_ENDS, '');
+  assert.equal(lateRow(lateOn(state(), '2026-11-20', '09:30', { offsetMinutes: 30 }), '2026-11-20').deductibleMinutes, 30, 'Nov 20: deducted in full too');
   assert.equal(lateRow(lateOn(state(), '2026-11-23', '09:30', { offsetMinutes: 30 }), '2026-11-23').deductibleMinutes, 30, 'Nov 23: deducted in full');
   assert.equal(lateRow(lateOn(state(), '2026-11-24', '09:10', { offsetMinutes: 10 }), '2026-11-24').deductibleMinutes, 0, 'under 15 min: grace, nothing lost');
 });

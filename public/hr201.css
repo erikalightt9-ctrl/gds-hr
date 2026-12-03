@@ -5560,6 +5560,7 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
   .shell .content .bn-search { width: 100%; }
 }
 @media (max-width: 560px) { .shell .content .panel-head:has(> .bir-add) { flex-wrap: wrap; } }
+.pcd-not-applied { display: block; color: #b51224; font-size: 11px; }
 /* Payroll computation table fits the screen width on computers (Dec 3, 2026, HR): headings wrap, tighter cells and rows */
 @media (min-width: 1101px) {
   .shell .content .payroll-computation .scroll-table > table { width: 100%; table-layout: auto; }
