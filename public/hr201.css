@@ -5629,3 +5629,11 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 .gc-confirm-bar.is-confirmed .gc-conf-co { color: #1d5a37; }
 .gc-confirm-bar.is-confirmed .gc-conf-co small { color: #3d7a57; }
 .gc-confirm-bar + .gc-confirm-bar { border-top-style: dashed; }
+/* Memo recipients as tick boxes (Dec 3, 2026, HR: Ctrl-click lists were hard to use) */
+.memo-picks { max-height: 220px; overflow-y: auto; border: 1px solid #DCE7FA; border-radius: 10px; padding: 6px; background: #fff; display: grid; gap: 2px; margin-top: 6px; }
+.memo-pick { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-weight: 500; }
+.memo-pick:hover { background: #F3F7FF; }
+.memo-pick:has(input:checked) { background: #E8F0FF; }
+.memo-pick input { width: 16px; height: 16px; margin: 0; flex: none; }
+.memo-pick[hidden] { display: none; }
+[data-pick] input[data-pick-search] { margin-top: 6px; }

@@ -3,9 +3,9 @@ import { fmtDate, fmtDateTime, readFile, who } from './hr-common.js';
 // Loaded on demand, never at start-up: if the file cannot be loaded the rest of the app keeps working.
 let viewer = null;
 const loadViewer = () => (viewer ? Promise.resolve(viewer) : import('./memo-viewer.js').then(m => (viewer = m)).catch(() => null));
-// Routine memo categories (older memos keep their original category). Notices to Explain and disciplinary documents
-// go through Due Process & Discipline (confidential case workflow), never as memos.
-const MEMO_CATEGORIES = ['General Announcement', 'Policy / Guidelines', 'Advisory / Reminder', 'Office Order / Schedule', 'Confidential HR notice'];
+// Memo categories (older memos keep their original category). 'Notice to Explain' (Dec 3, 2026, HR) issues a simple
+// notice as a memo; a full disciplinary case (receipt, response period, hearing, decision) stays in Due Process & Discipline.
+const MEMO_CATEGORIES = ['General Announcement', 'Policy / Guidelines', 'Advisory / Reminder', 'Office Order / Schedule', 'Notice to Explain', 'Confidential HR notice'];
 const COMPANIES = ['GDS CAPITAL INC.', 'Philippine Dragon Media Network', 'PDMN RECHARGE'];
 
 export function createMemos(ctx) {
@@ -90,7 +90,7 @@ export function createMemos(ctx) {
     const count = b => memos.filter(m => BUCKET(m) === b).length;
     const kpi = (tone, icon, list, label, tab) => { const t = trend(list); return `<button class="mm-kpi mm-${tone}" data-view="${tab}"><span class="mm-kpi-ico">${icon}</span><span class="mm-kpi-text"><strong>${list.length}</strong><small>${label}</small></span><em class="${t.change > 0 ? 'up' : t.change < 0 ? 'down' : ''}" title="This month against last month">${t.change === null ? '—' : `${t.change > 0 ? '↑ +' : t.change < 0 ? '↓ ' : '— '}${t.change}%`}</em>${t.line}</button>`; };
     const tabs = [['all', 'All Memos', memos.length], ['published', 'Published', count('published')], ...(can.manage ? [['draft', 'Draft', count('draft')]] : []), ['archived', 'Archived', count('archived')]];
-    const status = m => { const b = BUCKET(m); return `<span class="mm-badge mm-b-${b}">${b === 'published' ? MI.check : b === 'draft' ? MI.pen : MI.archive}${{ published: 'Published', draft: 'Draft', archived: 'Archived' }[b]}</span>`; };
+    const status = m => { const b = BUCKET(m); return `<span class="mm-badge mm-b-${b}">${b === 'published' ? MI.check : b === 'draft' ? MI.pen : MI.archive}${b === 'draft' && m.awaitingApproval ? 'For approval' : { published: 'Published', draft: 'Draft', archived: 'Archived' }[b]}</span>`; };
     const pageBtns = Array.from({ length: pages }, (_, i) => i + 1).filter(n => pages <= 7 || n === 1 || n === pages || Math.abs(n - ui.page) <= 1);
     const cats = [...new Set(memos.map(m => m.category).filter(Boolean))].sort();
     shell(`<div class="mm">
@@ -150,12 +150,12 @@ export function createMemos(ctx) {
       <label class="field">Category<select name="category" required>${[...MEMO_CATEGORIES, ...(d.category && !MEMO_CATEGORIES.includes(d.category) ? [d.category] : [])].map(c => `<option${c === (d.category || 'General Announcement') ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       <label class="field">Issuing company (logo on the PDF)<select name="company">${COMPANIES.map(c => `<option ${c === (d.company || COMPANIES[0]) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       <label class="field">Effective date (optional)<input type="date" name="effectiveDate" value="${esc(d.effectiveDate || '')}"></label>
-      <p class="legend full">Notices to Explain and disciplinary documents are issued in HR Management → Due Process &amp; Discipline, not as memos.</p>
+      <p class="legend full">A Notice to Explain memo is a simple notice. For a full disciplinary case (receipt, response period, hearing and decision) use HR Management → Due Process &amp; Discipline.</p>
       <label class="field">Reference number<input name="reference" maxlength="60" value="${esc(d.reference)}" placeholder="Assigned on issue if blank"></label>
       <label class="field">Issue date<input type="date" name="issueDate" required value="${esc(d.issueDate)}"></label>
       <label class="field">Recipients<select name="mode"><option value="all" ${d.recipients.mode === 'all' ? 'selected' : ''}>All active employees</option><option value="departments" ${d.recipients.mode === 'departments' ? 'selected' : ''}>Selected departments</option><option value="employees" ${d.recipients.mode === 'employees' ? 'selected' : ''}>Selected employees</option></select></label>
-      <label class="field full ${d.recipients.mode === 'departments' ? '' : 'hidden'}" data-pick="departments">Departments (Ctrl/⌘-click for several)<select name="departments" multiple size="5">${depts.map(x => `<option ${d.recipients.departments.includes(x) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
-      <label class="field full ${d.recipients.mode === 'employees' ? '' : 'hidden'}" data-pick="employees">Employees (Ctrl/⌘-click for several)<select name="employees" multiple size="8">${active.map(p => `<option value="${esc(p.id)}" ${d.recipients.employees.includes(p.id) ? 'selected' : ''}>${esc(p.name)} · ${esc(p.department || '')}</option>`).join('')}</select></label>
+      <div class="field full ${d.recipients.mode === 'departments' ? '' : 'hidden'}" data-pick="departments"><span>Departments (tick one or more)</span><div class="memo-picks">${depts.map(x => `<label class="memo-pick"><input type="checkbox" name="departments" value="${esc(x)}" ${d.recipients.departments.includes(x) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div></div>
+      <div class="field full ${d.recipients.mode === 'employees' ? '' : 'hidden'}" data-pick="employees"><span>Employees (tick one or more) · <b data-pick-count>${d.recipients.employees.length}</b> selected</span><input type="search" data-pick-search placeholder="Search name or company" aria-label="Search employees"><div class="memo-picks">${active.map(p => `<label class="memo-pick" data-pick-text="${esc(`${p.name} ${p.department || ''} ${p.id}`.toLowerCase())}"><input type="checkbox" name="employees" value="${esc(p.id)}" ${d.recipients.employees.includes(p.id) ? 'checked' : ''}> ${esc(p.name)} · <small>${esc(p.department || '')}</small></label>`).join('')}</div></div>
       <label class="field check"><input type="checkbox" name="ackRequired" ${d.ackRequired ? 'checked' : ''}> Ask recipients to acknowledge receipt</label>
       <label class="field">Acknowledge by (optional)<input type="date" name="ackDeadline" value="${esc(d.ackDeadline)}"><small>Blank = the end of each employee's next scheduled working day after the memo reaches them.</small></label>
       <label class="field full">Memo text<textarea name="body" rows="12" required maxlength="20000">${esc(d.body)}</textarea></label>
@@ -163,10 +163,13 @@ export function createMemos(ctx) {
       ${revision ? '<p class="legend full">Issuing the revision creates a new version. The earlier version and its acknowledgements stay on record; recipients are asked to acknowledge the new version.</p>' : ''}
     </div></div><div class="dialog-foot"><button type="button" data-close>Cancel</button><button class="primary">${revision ? 'Save revision draft' : 'Save draft'}</button></div></form>`);
     const form = dialog.querySelector('#memo-form');
+    const search = form.querySelector('[data-pick-search]'), count = form.querySelector('[data-pick-count]');
+    if (search) search.oninput = () => { const q = search.value.trim().toLowerCase(); form.querySelectorAll('[data-pick-text]').forEach(el => { el.hidden = !!q && !el.dataset.pickText.includes(q); }); };
+    form.addEventListener('change', e => { if (e.target.name === 'employees' && count) count.textContent = form.querySelectorAll('input[name=employees]:checked').length; });
     form.elements.mode.onchange = () => form.querySelectorAll('[data-pick]').forEach(el => el.classList.toggle('hidden', el.dataset.pick !== form.elements.mode.value));
     form.onsubmit = async event => {
       event.preventDefault();
-      const value = { title: form.elements.title.value, category: form.elements.category.value, reference: form.elements.reference.value, issueDate: form.elements.issueDate.value, body: form.elements.body.value, ackRequired: form.elements.ackRequired.checked, ackDeadline: form.elements.ackDeadline.value, effectiveDate: form.elements.effectiveDate.value, company: form.elements.company.value, recipients: { mode: form.elements.mode.value, departments: [...form.elements.departments.selectedOptions].map(o => o.value), employees: [...form.elements.employees.selectedOptions].map(o => o.value) } };
+      const value = { title: form.elements.title.value, category: form.elements.category.value, reference: form.elements.reference.value, issueDate: form.elements.issueDate.value, body: form.elements.body.value, ackRequired: form.elements.ackRequired.checked, ackDeadline: form.elements.ackDeadline.value, effectiveDate: form.elements.effectiveDate.value, company: form.elements.company.value, recipients: { mode: form.elements.mode.value, departments: [...form.querySelectorAll('input[name=departments]:checked')].map(o => o.value), employees: [...form.querySelectorAll('input[name=employees]:checked')].map(o => o.value) } };
       try {
         const saved = revision ? await api(`/hr/memos/${memo.id}/revision`, value) : await api(memo ? `/hr/memos/${memo.id}` : '/hr/memos', value);
         const id = saved.id || memo.id, file = form.elements.file.files[0];
@@ -187,10 +190,11 @@ export function createMemos(ctx) {
       openDialog(`${body.title}`, `<div class="dialog-body">
         <p class="sub">${badge(...STATUS[memo.status])} ${esc(body.reference || 'Reference assigned on issue')} · ${esc(body.category || '')} · Issue date ${fmtDate(body.issueDate)}${latest ? ` · version ${memo.version}` : ''}</p>
         ${memo.status === 'published' && draft ? '<div class="notice compact">A revision draft is in progress. Issue it to create the next version.</div>' : ''}
+        ${draft && memo.submitted ? `<div class="notice compact">Submitted for approval by ${esc(memo.submittedName || memo.submitted.by)} on ${fmtDateTime(memo.submitted.at)}.${memo.canPublish && !memo.mine ? ' Approve &amp; issue sends it to the recipients at once.' : ' Waiting for an HR Manager or the System Administrator.'}</div>` : ''}
         ${pdfPane(esc, `/api/hr/memos/${memo.id}.pdf`, body.title)}${attachments(latest ? latest.attachments : memo.attachments)}
         ${memo.versions.map(v => `<details class="memo-version" ${v.version === memo.version ? 'open' : ''}><summary>Version ${v.version} · issued ${fmtDateTime(v.publishedAt)} by ${esc(v.publishedBy)}${v.changeNote ? ` · ${esc(v.changeNote)}` : ''} · ${v.assignments.filter(a => a.acknowledgedAt).length}/${v.assignments.length} acknowledged</summary><div class="memo-recipients">${recipientsHtml(rctx, memo, v, v.version === memo.version ? filter : 'all')}</div></details>`).join('')}
         <p class="legend">Acknowledgement records that the employee received the memo. It does not mean they agree with its contents.</p></div>`,
-        `<div class="dialog-foot">${memo.canEdit && memo.status === 'draft' ? '<button data-act="edit">Edit draft</button><button class="danger" data-act="delete">Delete draft</button>' : ''}${memo.canPublish && memo.status === 'published' && !draft ? '<button data-act="revise">Revise (new version)</button>' : ''}${memo.canPublish && memo.status === 'published' && draft ? '<button data-act="edit-revision">Edit revision</button>' : ''}${memo.canPublish && memo.status === 'published' ? '<button data-act="archive">Archive</button>' : ''}${memo.status === 'published' && latest?.ackRequired && latest.assignments.some(a => !a.acknowledgedAt) ? '<button data-act="remind">Send reminder now</button>' : ''}${memo.canPublish && (memo.status === 'draft' || draft) ? `<button class="primary" data-act="publish">${memo.version ? 'Issue revised version' : 'Issue memo'}</button>` : ''}${memo.canEdit && !memo.canPublish && memo.status === 'draft' ? '<span class="legend">An HR Manager issues the memo.</span>' : ''}<button data-close>Close</button></div>`);
+        `<div class="dialog-foot">${memo.canEdit && memo.status === 'draft' ? '<button data-act="edit">Edit draft</button><button class="danger" data-act="delete">Delete draft</button>' : ''}${memo.canPublish && memo.status === 'published' && !draft ? '<button data-act="revise">Revise (new version)</button>' : ''}${memo.canPublish && memo.status === 'published' && draft ? '<button data-act="edit-revision">Edit revision</button>' : ''}${memo.canPublish && memo.status === 'published' ? '<button data-act="archive">Archive</button>' : ''}${memo.status === 'published' && latest?.ackRequired && latest.assignments.some(a => !a.acknowledgedAt) ? '<button data-act="remind">Send reminder now</button>' : ''}${memo.canEdit && draft && !memo.submitted && (!memo.canPublish || memo.mine) ? '<button data-act="submit">Submit for approval</button>' : ''}${memo.canPublish && (memo.status === 'draft' || draft) ? `<button class="primary" data-act="publish">${memo.mine ? (memo.version ? 'Issue revised version' : 'Issue memo') : (memo.version ? 'Approve &amp; issue revision' : 'Approve &amp; issue')}</button>` : ''}<button data-close>Close</button></div>`);
       dialog.classList.add('wide-dialog'); dialog.addEventListener('close', () => dialog.classList.remove('wide-dialog'), { once: true });
       bindPrint(dialog); bindRecipients(rctx, dialog.querySelector('.dialog-body'), memo, () => detail(id, filter));
       if (filter !== 'all') dialog.querySelector('.memo-version[open] .memo-recipients')?.scrollIntoView({ block: 'start' });
@@ -203,9 +207,16 @@ export function createMemos(ctx) {
           if (act === 'publish') {
             const changeNote = memo.version ? window.prompt('What changed in this version? (shown to recipients)') : '';
             if (memo.version && !changeNote) return;
-            if (!memo.version && !window.confirm('Issue this memo now? Recipients will see it and the issued text cannot be edited afterwards.')) return;
-            await api(`/hr/memos/${id}/publish`, { changeNote: changeNote || '' }); toast('Memo issued to its recipients.'); await render(id);
+            if (!memo.version && !window.confirm(memo.mine ? 'Issue this memo now? Recipients will see it and the issued text cannot be edited afterwards.' : 'Approve and issue this memo? It is sent to its recipients at once and the issued text cannot be edited afterwards.')) return;
+            const body = { changeNote: changeNote || '' };
+            if (memo.mine && memo.selfIssue) {
+              const reason = window.prompt('You prepared this memo and no second approver is issuing it. Reason for issuing it yourself (10 characters or more; kept in the audit trail):');
+              if (reason === null) return;
+              body.selfApproveReason = reason;
+            }
+            await api(`/hr/memos/${id}/publish`, body); toast('Memo issued to its recipients.'); await render(id);
           }
+          if (act === 'submit') { await api(`/hr/memos/${id}/submit`, {}); toast('Submitted for approval. HR Managers and the System Administrator were notified.'); await render(id); }
           if (act === 'remind') { const r = await api(`/hr/memos/${id}/remind`, {}); toast(`Reminder sent to ${r.reminded} employee${r.reminded === 1 ? '' : 's'}.`); await render(id); }
           if (act === 'archive' && window.confirm('Archive this memo? It stays on record and recipients can still read it.')) { await api(`/hr/memos/${id}/archive`, {}); toast('Memo archived.'); dialog.close(); await render(); }
           if (act === 'delete' && window.confirm('Delete this unissued draft?')) { await api(`/hr/memos/${id}`, null, 'DELETE'); toast('Draft deleted.'); dialog.close(); await render(); }
