@@ -5190,3 +5190,10 @@ dialog.dpp-dialog { width: min(820px, 96vw); max-width: 820px; }
 
 /* Celebrations card greeting (Dec 2, 2026): birthday or work anniversary with years, beside the date. */
 .theme-scarlet .cg .cg-greet { color: var(--sc-deep); font-weight: 700; }
+
+/* Explanation review: the day's time in / out (Dec 3, 2026) */
+.expl-day { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.expl-day-cell { border: 1px solid #efe2c4; border-radius: 10px; padding: 8px 10px; background: #fff; }
+.expl-day-cell small { display: block; color: #7a6a55; font-size: 12px; }
+.expl-day-cell strong { font-size: 16px; }
+.expl-day-cell.late strong { color: #b3261e; }
