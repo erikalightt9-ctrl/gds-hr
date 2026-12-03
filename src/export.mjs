@@ -93,6 +93,19 @@ function pdfText(value) {
 const glyphWidth = c => (/[0-9]/.test(c) ? 0.556 : /[.,:;' ]/.test(c) ? 0.278 : /[-()]/.test(c) ? 0.333 : /[A-Z]/.test(c) ? 0.667 : /[mw]/.test(c) ? 0.833 : /[ijlt]/.test(c) ? 0.25 : 0.52);
 const textWidth = (s, size) => [...String(s)].reduce((w, c) => w + glyphWidth(c), 0) * size;
 const isFigure = v => typeof v === 'number' || /^-?[\d,]+(\.\d+)?%?$/.test(String(v ?? '').trim());
+// Splits a long line into at most maxLines lines that fit the width (words kept whole; the last line is cut with ...).
+export function wrapLines(value, width, size, maxLines = 2) {
+  const words = String(value ?? '').split(' '), lines = [];
+  let line = '';
+  for (const w of words) {
+    const next = line ? `${line} ${w}` : w;
+    if (textWidth(next, size) <= width || !line) { line = next; continue; }
+    lines.push(line); line = w;
+  }
+  if (line) lines.push(line);
+  if (lines.length <= maxLines) return lines;
+  return [...lines.slice(0, maxLines - 1), fitWidth(lines.slice(maxLines - 1).join(' '), width, size)];
+}
 const fitWidth = (value, width, size) => { let s = String(value ?? ''); if (textWidth(s, size) <= width) return s; while (s.length > 1 && textWidth(`${s}...`, size) > width) s = s.slice(0, -1); return `${s}...`; };
 // Options: widths (relative column weights), headings may contain '\n' for two lines, totalRows (last N rows bold
 // with a rule above), note (printed under the table on the last page), rightAlign (per column; default: columns of figures),
@@ -147,7 +160,7 @@ export function tablePdf({ title, subtitle = '', headers, rows, widths: weights 
   const dataCount = Math.max(0, rows.length - totalRows);
   function navyPage(page, index, top) {
     const W = PAGE.width, M = PAGE.margin, parts = [];
-    parts.push(text(INK, 'F2', 20, M, PAGE.height - 38, title), text('0.24 0.27 0.38', 'F1', 9, M, PAGE.height - 54, `GDS CAPITAL INC.${subtitle ? ` - ${subtitle}` : ''}`));
+    parts.push(text(INK, 'F2', 20, M, PAGE.height - 38, fitWidth(title, usable, 20)), ...wrapLines(`GDS CAPITAL INC.${subtitle ? ` - ${subtitle}` : ''}`, usable, 9).map((l, i) => text('0.24 0.27 0.38', 'F1', 9, M, PAGE.height - 54 - i * 11, l)));
     parts.push(rect('0.84 0.08 0.10', 0, PAGE.height - 6, W, 6));
     // navy band with period / employees
     const bandY = PAGE.height - 112;
@@ -195,7 +208,7 @@ export function tablePdf({ title, subtitle = '', headers, rows, widths: weights 
       `0.66 0.12 0.18 rg 0 ${PAGE.height - 58} ${PAGE.width} 58 re f`,                 // GDS red band
       `0.85 0.72 0.36 rg 0 ${PAGE.height - 61} ${PAGE.width} 3 re f`,                   // gold rule
       `1 1 1 rg BT /F2 15 Tf ${PAGE.margin} ${PAGE.height - 30} Td (${pdfText(title)}) Tj ET`,
-      `1 1 1 rg BT /F1 8.5 Tf ${PAGE.margin} ${PAGE.height - 46} Td (${pdfText(`GDS CAPITAL INC.${subtitle ? ` - ${subtitle}` : ''}`)}) Tj ET`,
+      `1 1 1 rg BT /F1 8.5 Tf ${PAGE.margin} ${PAGE.height - 46} Td (${pdfText(fitWidth(`GDS CAPITAL INC.${subtitle ? ` - ${subtitle}` : ''}`, usable, 8.5))}) Tj ET`,
       `0.97 0.92 0.78 rg ${PAGE.margin} ${top - headHeight + rowHeight - 4} ${usable} ${headHeight + 2} re f`,     // header row
       `0.42 0.30 0.06 rg ${headerCells(top)}`,
       ...groups.map(g => {
