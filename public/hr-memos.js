@@ -3,9 +3,9 @@ import { fmtDate, fmtDateTime, readFile, who } from './hr-common.js';
 // Loaded on demand, never at start-up: if the file cannot be loaded the rest of the app keeps working.
 let viewer = null;
 const loadViewer = () => (viewer ? Promise.resolve(viewer) : import('./memo-viewer.js').then(m => (viewer = m)).catch(() => null));
-// Routine memo categories (older memos keep their original category). Notices to Explain and disciplinary documents
-// go through Due Process & Discipline (confidential case workflow), never as memos.
-const MEMO_CATEGORIES = ['General Announcement', 'Policy / Guidelines', 'Advisory / Reminder', 'Office Order / Schedule', 'Confidential HR notice'];
+// Memo categories (older memos keep their original category). 'Notice to Explain' (Dec 3, 2026, HR) issues a simple
+// notice as a memo; a full disciplinary case (receipt, response period, hearing, decision) stays in Due Process & Discipline.
+const MEMO_CATEGORIES = ['General Announcement', 'Policy / Guidelines', 'Advisory / Reminder', 'Office Order / Schedule', 'Notice to Explain', 'Confidential HR notice'];
 const COMPANIES = ['GDS CAPITAL INC.', 'Philippine Dragon Media Network', 'PDMN RECHARGE'];
 
 export function createMemos(ctx) {
@@ -150,7 +150,7 @@ export function createMemos(ctx) {
       <label class="field">Category<select name="category" required>${[...MEMO_CATEGORIES, ...(d.category && !MEMO_CATEGORIES.includes(d.category) ? [d.category] : [])].map(c => `<option${c === (d.category || 'General Announcement') ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       <label class="field">Issuing company (logo on the PDF)<select name="company">${COMPANIES.map(c => `<option ${c === (d.company || COMPANIES[0]) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       <label class="field">Effective date (optional)<input type="date" name="effectiveDate" value="${esc(d.effectiveDate || '')}"></label>
-      <p class="legend full">Notices to Explain and disciplinary documents are issued in HR Management → Due Process &amp; Discipline, not as memos.</p>
+      <p class="legend full">A Notice to Explain memo is a simple notice. For a full disciplinary case (receipt, response period, hearing and decision) use HR Management → Due Process &amp; Discipline.</p>
       <label class="field">Reference number<input name="reference" maxlength="60" value="${esc(d.reference)}" placeholder="Assigned on issue if blank"></label>
       <label class="field">Issue date<input type="date" name="issueDate" required value="${esc(d.issueDate)}"></label>
       <label class="field">Recipients<select name="mode"><option value="all" ${d.recipients.mode === 'all' ? 'selected' : ''}>All active employees</option><option value="departments" ${d.recipients.mode === 'departments' ? 'selected' : ''}>Selected departments</option><option value="employees" ${d.recipients.mode === 'employees' ? 'selected' : ''}>Selected employees</option></select></label>

@@ -9,7 +9,7 @@ import { scopeEmployees, activity } from './hr201.mjs';
 import { validFile } from './documents201.mjs';
 import { HR_MANAGERS, HR_TEAM } from './roles.mjs';
 import { remittanceOnlyIds } from './remittance-only.mjs';
-import { DISCIPLINARY_CATEGORY, ACK_WORDING, ACK_BUTTON, STATUS_LABELS, dueDate, recipientDetail, recipientStatus, eventsFor, noteAcknowledged, ensureTracking } from './memo-tracking.mjs';
+import { ACK_WORDING, ACK_BUTTON, STATUS_LABELS, dueDate, recipientDetail, recipientStatus, eventsFor, noteAcknowledged, ensureTracking } from './memo-tracking.mjs';
 export const MEMO_COMPANIES = ['GDS CAPITAL INC.', 'Philippine Dragon Media Network', 'PDMN RECHARGE'];
 export const CONFIDENTIAL_CATEGORY = 'Confidential HR notice';
 
@@ -42,7 +42,6 @@ export function saveMemoDraft(store, actor, id, input) {
   const v = memoSchema.parse(input);
   if (v.recipients.mode !== 'all' && !v.recipients[v.recipients.mode].length) throw new AppError('Choose at least one recipient.');
   if (v.ackDeadline && v.ackDeadline < v.issueDate) throw new AppError('The acknowledgement deadline is before the issue date.');
-  if (v.category === DISCIPLINARY_CATEGORY) throw new AppError('Notices to Explain and disciplinary documents are issued through HR Management → Due Process & Discipline (confidential case workflow with receipt, response period, hearing and decision), not as memos.');
   return store.transaction(() => {
     const existing = id ? read(store, id) : null;
     if (existing && existing.status !== 'draft') throw new AppError('Issued memos cannot be edited. Issue a revised version instead.');
@@ -64,7 +63,6 @@ export function publishMemo(store, actor, id, input = {}) {
     // Approval step: the person who prepared (last saved) the text cannot issue it; a second HR Manager / Admin does.
     if (memo.updatedBy && memo.updatedBy === actor.username) throw new AppError(`You prepared this ${memo.version ? 'revision' : 'memo'}. Another HR Manager or Administrator must review and approve it before it is issued.`);
     const content = memoSchema.parse(memo.draft), version = memo.version + 1, ids = recipientIds(store, content.recipients);
-    if (content.category === DISCIPLINARY_CATEGORY) throw new AppError('Notices to Explain and disciplinary documents are issued through HR Management → Due Process & Discipline, not as memos.');
     if (!ids.length) throw new AppError('No active employees match the chosen recipients.');
     const now = new Date().toISOString();
     const issued = { ...content, approvedBy: actor.username, approvedAt: now, preparedBy: memo.updatedBy || memo.createdBy, reference: content.reference || memo.versions[0]?.reference || nextReference(store, content.issueDate), version, publishedAt: now, publishedBy: actor.username, changeNote, attachments: memo.attachments.filter(a => !a.version || a.version === version).map(a => ({ ...a, version })) };
