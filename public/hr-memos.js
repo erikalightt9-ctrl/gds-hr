@@ -150,7 +150,7 @@ export function createMemos(ctx) {
       <label class="field">Category<select name="category" required>${[...MEMO_CATEGORIES, ...(d.category && !MEMO_CATEGORIES.includes(d.category) ? [d.category] : [])].map(c => `<option${c === (d.category || 'General Announcement') ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       <label class="field">Issuing company (logo on the PDF)<select name="company">${COMPANIES.map(c => `<option ${c === (d.company || COMPANIES[0]) ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
       <label class="field">Effective date (optional)<input type="date" name="effectiveDate" value="${esc(d.effectiveDate || '')}"></label>
-      <label class="field">Signed by (optional)<input name="signatory" maxlength="120" value="${esc(d.signatory || '')}" placeholder="e.g. Ms. Erika Hernando"><small>Name on the From line and signature. Blank = the issuer's full name.</small></label>
+      <label class="field">Signed by (optional)<textarea name="signatory" rows="3" maxlength="300" placeholder="e.g. Ms. Erika Hernando&#10;HR Manager&#10;GDS Capital Inc.">${esc(d.signatory || '')}</textarea><small>One line per row: name, position, company. The first line is the From name. Blank = the issuer's full name.</small></label>
       <p class="legend full">A Notice to Explain memo is a simple notice. For a full disciplinary case (receipt, response period, hearing and decision) use HR Management → Due Process &amp; Discipline.</p>
       <label class="field">Reference number<input name="reference" maxlength="60" value="${esc(d.reference)}" placeholder="Assigned on issue if blank"></label>
       <label class="field">Issue date<input type="date" name="issueDate" required value="${esc(d.issueDate)}"></label>

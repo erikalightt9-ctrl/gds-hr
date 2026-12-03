@@ -21,7 +21,7 @@ const memoSchema = z.object({
   recipients: z.object({ mode: z.enum(['all', 'departments', 'employees']), departments: z.array(z.string().max(120)).max(100).default([]), employees: z.array(z.string().max(80)).max(1000).default([]) }).strict(),
   ackRequired: z.boolean().default(true), ackDeadline: dateField, effectiveDate: dateField, company: z.enum(MEMO_COMPANIES).default('GDS CAPITAL INC.'),
   // Dec 3, 2026 (HR): name printed in From and the signature (e.g. 'Ms. Erika Hernando'); blank = the issuer's full name.
-  signatory: z.string().trim().max(120).default(''),
+  signatory: z.string().trim().max(300).default(''),
 }).strict();
 const read = (store, id) => { const row = store.db.prepare('SELECT data FROM memos WHERE id=?').get(id); if (!row) throw new AppError('Memo not found.', 404); return JSON.parse(row.data); };
 const write = (store, memo) => store.db.prepare('INSERT INTO memos(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(memo.id, JSON.stringify(memo));

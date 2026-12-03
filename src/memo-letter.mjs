@@ -52,11 +52,13 @@ function addressee(store, recipients) {
 }
 function render(store, content, draft) {
   const company = content.company || 'GDS CAPITAL INC.';
-  const from = !content.publishedBy || content.publishedBy === 'system' ? 'Human Resources Department' : (content.signatory || fullNameOf(store, content.publishedBy));
+  // Signed by (Dec 3, 2026, HR): one line per row (name, position, company); the first line is the From name.
+  const signLines = String(content.signatory || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const from = !content.publishedBy || content.publishedBy === 'system' ? 'Human Resources Department' : (signLines[0] || fullNameOf(store, content.publishedBy));
   const fields = [['Ref. no.', content.reference || (draft ? 'Assigned on issue' : '-')], ['Date', longDate(content.issueDate)], ...(content.effectiveDate ? [['Effective', longDate(content.effectiveDate)]] : []), ['Category', content.category || '-'], ['To', addressee(store, content.recipients)], ['From', draft ? 'Human Resources Department' : from], ['Subject', content.title]];
   const files = (content.attachments || []).map(a => a.name);
   const body = String(content.body || '').replace(/\r\n/g, '\n') + (files.length ? `\n\nAttachments (open them in GDS TimeHub with this memo): ${files.join('; ')}` : '');
-  return letterPdf({ title: 'Memorandum', company, letterhead: letterheadFor(store, company), fields, body, signature: !draft && content.publishedBy && content.publishedBy !== 'system' ? [from, 'Human Resources Department'] : [], draft });
+  return letterPdf({ title: content.category === 'Notice to Explain' ? 'Notice to Explain' : 'Memorandum', company, letterhead: letterheadFor(store, company), fields, body, signature: !draft && content.publishedBy && content.publishedBy !== 'system' ? (signLines.length > 1 ? signLines : [from, 'Human Resources Department']) : [], draft });
 }
 // The exact published PDF of one issued version (rendered on first use and kept).
 export function officialPdf(store, memo, content) {
