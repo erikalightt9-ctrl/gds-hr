@@ -119,7 +119,7 @@ test('employee contribution shares can be overridden for one cutoff without chan
   } finally { store.close(); }
 });
 
-test('lateness under 15 minutes is not deducted; from 15 minutes the whole late time counts less the approved offset', () => {
+test('lateness under 15 minutes is not deducted; from 15 minutes the whole late time counts, offset or not (Dec 3, 2026)', () => {
   const pad = n => String(n).padStart(2, '0');
   const late = (minutes, offset = 0, stay = 0) => fixture(s => { s.rules[0].graceMinutes = 15; const out = s.attendance[0].timeOut.split(':').map(Number), end = out[0] * 60 + out[1] + stay; s.attendance[0].timeIn = `${pad(8 + Math.floor(minutes / 60))}:${pad(minutes % 60)}`; s.attendance[0].timeOut = `${pad(Math.floor(end / 60))}:${pad(end % 60)}`; s.attendance[0].offsetMinutes = offset; if (offset) s.attendance[0].explanation = 'Approved offset (demo)'; });
   const lost = store => { try { return run(store).rows[0].late.find(l => l.lateMinutes > 0)?.deductibleMinutes ?? 0; } finally { store.close(); } };
@@ -127,8 +127,8 @@ test('lateness under 15 minutes is not deducted; from 15 minutes the whole late 
   assert.equal(lost(late(14)), 0, '14 minutes late: under 15, nothing lost');
   assert.equal(lost(late(15)), 15, '15 minutes late: the whole 15 counts');
   assert.equal(lost(late(30)), 30, '30 minutes late, no offset: 30 minutes lost');
-  assert.equal(lost(late(30, 20)), 10, '30 minutes late with a 20-minute approved offset: 10 minutes lost');
-  assert.equal(lost(late(30, 30)), 0, 'a full approved offset restores the time');
+  assert.equal(lost(late(30, 20)), 30, '30 minutes late with a 20-minute approved offset: still 30 minutes lost');
+  assert.equal(lost(late(30, 30)), 30, 'a full approved offset no longer restores the time');
   assert.equal(lost(late(20, 0, 20)), 20, 'staying after the end is not an offset unless approved');
 });
 

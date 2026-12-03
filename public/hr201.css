@@ -5560,3 +5560,4 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
   .shell .content .bn-search { width: 100%; }
 }
 @media (max-width: 560px) { .shell .content .panel-head:has(> .bir-add) { flex-wrap: wrap; } }
+.pcd-not-applied { display: block; color: #b51224; font-size: 11px; }

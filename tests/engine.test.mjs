@@ -34,8 +34,10 @@ test('ordinary OT and lateness are independently traced; staying after the shift
   assert.equal(row.late[0].lateMinutes, 15); assert.equal(row.late[0].workedAfter, 15, 'shown to HR'); assert.equal(row.late[0].deductibleMinutes, 15);
   assert.equal(row.late[0].sourceId, '2026-09-01');
 });
-test('approved exception and offset protect covered late time', () => {
-  for (const extra of [{ exception: true }, { offsetMinutes: 15 }]) {
+test('an approved exception protects late time; an offset no longer cancels a late of 15 minutes or more (Dec 3, 2026)', () => {
+  const offset = fixture(); offset.attendance = [attend('2026-09-01', { timeIn: '08:15', timeOut: '16:15', offsetMinutes: 15 })]; withOtherDays(offset);
+  assert.ok(calculatePayroll(offset, '2026-09-01', '2026-09-15').rows[0].creditedDays < 11, 'a 15-minute late is deducted even with an offset');
+  for (const extra of [{ exception: true }]) {
     const s = fixture(); s.attendance = [attend('2026-09-01', { timeIn: '08:15', timeOut: '16:15', ...extra })]; withOtherDays(s);
     const row = calculatePayroll(s, '2026-09-01', '2026-09-15').rows[0];
     assert.equal(row.earnings.basic, 15000, 'covered late time does not reduce pay');

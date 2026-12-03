@@ -257,8 +257,11 @@ export function premiumHours(breakdown = [], earnings = {}, overrides = [], hour
   return out;
 }
 
-// First date on which an approved offset no longer cancels a late of the grace threshold or more (HR, Nov 23, 2026).
-export const LATE_OFFSET_ENDS = '2026-11-23';
+// A late of the grace threshold (15 min) or more is deducted in full even when an offset is approved (HR, Nov 23, 2026;
+// applied to every date on Dec 3, 2026: LATE_OFFSET_ENDS is empty, so no date keeps the offset). Shorter lates are
+// within grace anyway. Payroll (engine) and the overtime check (overtime.mjs) use the same helper.
+export const LATE_OFFSET_ENDS = '';
+export const usableLateOffset = (date, lateMinutes, graceMinutes, offsetMinutes) => (date >= LATE_OFFSET_ENDS && lateMinutes >= graceMinutes ? 0 : (offsetMinutes || 0));
 export function calculatePayroll(state, start, end, pay13th = false, employeeIds = null) {
   const days = dates(start, end);
   if (start.slice(0, 7) !== end.slice(0, 7)) throw new Error('Payroll cutoffs must be within one calendar month.');
@@ -476,10 +479,10 @@ export function calculatePayroll(state, start, end, pay13th = false, employeeIds
       // with a 20 min offset loses 10). Staying after the scheduled end is not an offset unless HR approves it.
       // HR may also waive late time for a whole cutoff (manual entry); the minutes stay on record.
       const withinGrace = lateMinutes > 0 && lateMinutes < graceMinutes;
-      // From Nov 23, 2026 (HR): a late of the threshold (15 min) or more is deducted in full even when an offset is
-      // approved; the offset no longer cancels it nor moves the start of overtime. Approved exceptions and the cutoff's
-      // waive-late switch work as before. Earlier dates keep the offset.
-      const lateOffset = d >= LATE_OFFSET_ENDS && lateMinutes >= graceMinutes ? 0 : (record.offsetMinutes || 0);
+      // A late of the threshold (15 min) or more is deducted in full even when an offset is approved (every date, HR
+      // Dec 3, 2026); the offset neither cancels it nor moves the start of overtime. Approved exceptions and the cutoff's
+      // waive-late switch work as before.
+      const lateOffset = usableLateOffset(d, lateMinutes, graceMinutes, record.offsetMinutes);
       const workedAfter = Math.max(0, Math.min(lateMinutes, minutes.length + lateMinutes + leaveCoverMinutes - normalHours * 60));   // shown to HR only
       // Whole day after N hours worked (attendance profile fullDayHours, e.g. 8 for drivers; Dec 1, 2026, HR): no
       // undertime that day (late still counts; HR, Dec 1, 2026). Not on a half-day leave day or a rest day.

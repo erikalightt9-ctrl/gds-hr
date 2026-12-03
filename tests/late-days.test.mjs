@@ -26,11 +26,11 @@ test('unoffset late time reduces credited days in proportion to the time lost', 
   assert.match(row.trace.find(t => t.component === 'basic' && t.amount < 0).formula, /30 min not offset/);
 });
 
-test('an approved offset covers late time fully or partly', () => {
-  assert.equal(run(lateOn(state(), '2026-09-21', '09:30', { offsetMinutes: 30 })).earnings.basic, 13000);
-  const partly = run(lateOn(state(), '2026-09-21', '09:30', { offsetMinutes: 20 }));     // 10 min left
-  assert.equal(partly.creditedDays, 12.98, '13 - 10/480 = 12.9792 → 12.98');
-  assert.equal(partly.earnings.basic, 12980);
+test('an approved offset does not cancel a late of 15 minutes or more (Dec 3, 2026); an exception does', () => {
+  assert.equal(run(lateOn(state(), '2026-09-21', '09:30', { offsetMinutes: 30 })).earnings.basic, 12940, '30 min lost: 13 - 30/480 = 12.9375 → 12.94');
+  const partly = run(lateOn(state(), '2026-09-21', '09:30', { offsetMinutes: 20 }));
+  assert.equal(partly.creditedDays, 12.94);
+  assert.equal(partly.earnings.basic, 12940);
   assert.equal(run(lateOn(state(), '2026-09-21', '09:30', { exception: true })).earnings.basic, 13000, 'approved exception');
 });
 
@@ -81,13 +81,13 @@ test('an undertime override (e.g. waived to 0) keeps credited time in step with 
   assert.equal(row.creditedHours, 104); assert.equal(row.creditedDays, 13);
 });
 
-test('the example: 30 minutes late = 7.5 credited hours (0.9375 day); a full approved 30-minute offset restores 8 hours', () => {
+test('the example: 30 minutes late = 7.5 credited hours (0.9375 day); an approved 30-minute offset no longer restores it (Dec 3, 2026)', () => {
   const none = run(lateOn(state(), '2026-09-21', '09:30', { timeOut: '18:00' }));
   assert.equal(none.creditedHours, 13 * 8 - 0.5); assert.equal(none.earnings.basic, 12940, '12.94 days × 1,000');
   const offset = run(lateOn(state(), '2026-09-21', '09:30', { timeOut: '18:00', offsetMinutes: 30, explanation: 'Approved offset' }));
-  assert.equal(offset.creditedHours, 13 * 8); assert.equal(offset.creditedDays, 13); assert.equal(offset.earnings.basic, 13000);
+  assert.equal(offset.creditedHours, 13 * 8 - 0.5); assert.equal(offset.earnings.basic, 12940);
   const late = offset.late.find(l => l.lateMinutes);
-  assert.deepEqual([late.lateMinutes, late.approvedOffset, late.deductibleMinutes], [30, 30, 0], 'late, offset and remaining minutes visible to HR');
+  assert.deepEqual([late.lateMinutes, late.approvedOffset, late.deductibleMinutes], [30, 30, 30], 'late, offset and deducted minutes visible to HR');
 });
 
 test('a basic-pay override moves the credited days with it (e.g. days present typed from the HR attendance sheet)', () => {
