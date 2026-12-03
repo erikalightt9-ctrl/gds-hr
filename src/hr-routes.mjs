@@ -10,7 +10,7 @@ import { memoPdf, officialPdf, companyLetterheads, saveLetterhead } from './memo
 import { pendingSalaryChanges } from './salary-changes.mjs';
 import { listMovements } from './movements.mjs';
 import { recordView, requestClarification, answerClarification, recordPaperAck, ackEvidence, remindNow } from './memo-tracking.mjs';
-import { saveMemoDraft, publishMemo, startRevision, saveRevision, archiveMemo, deleteMemoDraft, addMemoAttachment, memoAttachment, listMemos, memoDetail, myMemos, acknowledgeMemo, memoSummary, memosForEmployee } from './memos.mjs';
+import { saveMemoDraft, submitMemo, memosForApproval, publishMemo, startRevision, saveRevision, archiveMemo, deleteMemoDraft, addMemoAttachment, memoAttachment, listMemos, memoDetail, myMemos, acknowledgeMemo, memoSummary, memosForEmployee } from './memos.mjs';
 import { saveTraining, deleteTraining, assignParticipants, updateParticipant, listTrainings, trainingDetail, myTrainings, trainingSummary, trainingsForEmployee } from './trainings.mjs';
 import { dashboardOverview } from './dashboard-overview.mjs';
 import { mySheet, listSheets, sheetDetail, reviewSheet, pendingSheets } from './datasheets.mjs';
@@ -108,6 +108,8 @@ export async function handleHrRoutes({ req, res, pathname, url, auth, store, sen
     const fmt = d => new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
     const span = dates => { const s = dates.filter(Boolean).sort(); return s.length ? (s[0] === s.at(-1) ? fmt(s[0]) : `${fmt(s[0])} – ${fmt(s.at(-1))}`) : ''; };
     if (['admin', 'hr'].includes(actor.role)) { const pending = store.read().leaves.filter(l => l.status === 'pending'), leaves = pending.length; if (leaves) items.push({ text: `${leaves} leave request${leaves === 1 ? '' : 's'} waiting for approval`, nav: 'leave', date: span(pending.map(l => l.startDate)) }); }
+    // Memos submitted for approval (e.g. prepared by the HR Maker): Approve & issue sends them to the recipients.
+    if (['admin', 'hr'].includes(actor.role)) for (const memo of memosForApproval(store)) items.push({ text: `Memo for approval: ${memo.draft.title} (${memo.draft.category})`, nav: 'memos', id: memo.id, date: fmt(memo.submitted.at) });
     // Loan applications from the employee portal waiting for a decision (Admin, HR, Payroll), in Employee Loans.
     if (['admin', 'hr', 'payroll'].includes(actor.role)) {
       const names = new Map(store.read().employees.map(e => [e.id, e.name])), peso = n => `₱${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -208,6 +210,7 @@ export async function handleHrRoutes({ req, res, pathname, url, auth, store, sen
     if (method === 'POST') { send(200, saveMemoDraft(store, actor, p[1], await readBody(req))); return true; }
     if (method === 'DELETE') { send(200, deleteMemoDraft(store, actor, p[1])); return true; }
   }
+  if ((p = m(/^\/api\/hr\/memos\/([a-f0-9-]+)\/submit$/)) && method === 'POST') { send(200, submitMemo(store, actor, p[1])); return true; }
   if ((p = m(/^\/api\/hr\/memos\/([a-f0-9-]+)\/remind$/)) && method === 'POST') { send(200, remindNow(store, actor, p[1])); return true; }
   if (pathname === '/api/hr/letterheads' && method === 'GET') { send(200, companyLetterheads(store, actor)); return true; }
   if (pathname === '/api/hr/letterheads' && method === 'POST') { send(200, saveLetterhead(store, actor, await readBody(req, 5_000_000))); return true; }

@@ -9,6 +9,7 @@ import { scopeEmployees, activity } from './hr201.mjs';
 import { validFile } from './documents201.mjs';
 import { HR_MANAGERS, HR_TEAM } from './roles.mjs';
 import { remittanceOnlyIds } from './remittance-only.mjs';
+import { fullNameOf } from './staff-names.mjs';
 import { ACK_WORDING, ACK_BUTTON, STATUS_LABELS, dueDate, recipientDetail, recipientStatus, eventsFor, noteAcknowledged, ensureTracking } from './memo-tracking.mjs';
 export const MEMO_COMPANIES = ['GDS CAPITAL INC.', 'Philippine Dragon Media Network', 'PDMN RECHARGE'];
 export const CONFIDENTIAL_CATEGORY = 'Confidential HR notice';
@@ -45,7 +46,7 @@ export function saveMemoDraft(store, actor, id, input) {
   return store.transaction(() => {
     const existing = id ? read(store, id) : null;
     if (existing && existing.status !== 'draft') throw new AppError('Issued memos cannot be edited. Issue a revised version instead.');
-    const memo = { ...(existing || { id: randomUUID(), status: 'draft', version: 0, versions: [], createdBy: actor.username, createdAt: new Date().toISOString(), attachments: [] }), draft: v, updatedAt: new Date().toISOString(), updatedBy: actor.username };
+    const memo = { ...(existing || { id: randomUUID(), status: 'draft', version: 0, versions: [], createdBy: actor.username, createdAt: new Date().toISOString(), attachments: [] }), draft: v, submitted: null, updatedAt: new Date().toISOString(), updatedBy: actor.username };
     write(store, memo);
     store.log(actor, existing ? 'update' : 'create', 'memos', memo.id, null, { title: v.title, status: 'draft' });
     return memo;
@@ -72,7 +73,7 @@ export function publishMemo(store, actor, id, input = {}) {
     const insert = store.db.prepare('INSERT OR IGNORE INTO memo_assignments(memo_id,version,employee_id,assigned_at,acknowledged_at,ack_user) VALUES(?,?,?,?,NULL,NULL)');
     for (const employeeId of ids) insert.run(id, version, employeeId, now);
     for (const a of issued.attachments) store.db.prepare('UPDATE memo_attachments SET version=? WHERE id=? AND version IS NULL').run(version, a.id);
-    const updated = { ...memo, status: 'published', version, versions: [...memo.versions, issued], draft: null, attachments: memo.attachments.map(a => ({ ...a, version: a.version || version })) };
+    const updated = { ...memo, status: 'published', version, versions: [...memo.versions, issued], draft: null, submitted: null, attachments: memo.attachments.map(a => ({ ...a, version: a.version || version })) };
     write(store, updated);
     for (const employeeId of ids) store.notify(employeeId, `New memo${version > 1 ? ' (revised)' : ''}: ${issued.title}${issued.ackRequired ? ' — please read and acknowledge receipt.' : ''}`);
     store.log(actor, version > 1 ? 'revise' : 'publish', 'memos', id, null, { version, title: issued.title, recipients: ids.length, ...(ownWork ? { selfApproved: selfApproveReason } : {}) });
@@ -102,7 +103,7 @@ export function startRevision(store, actor, id) {
     const memo = read(store, id);
     if (memo.status !== 'published') throw new AppError('Only issued memos can be revised.');
     const last = memo.versions.at(-1);
-    const updated = { ...memo, updatedAt: new Date().toISOString(), updatedBy: actor.username, draft: { title: last.title, category: last.category, reference: last.reference, issueDate: localToday(), body: last.body, recipients: last.recipients, ackRequired: last.ackRequired, ackDeadline: '', effectiveDate: last.effectiveDate || '', company: last.company || 'GDS CAPITAL INC.' } };
+    const updated = { ...memo, submitted: null, updatedAt: new Date().toISOString(), updatedBy: actor.username, draft: { title: last.title, category: last.category, reference: last.reference, issueDate: localToday(), body: last.body, recipients: last.recipients, ackRequired: last.ackRequired, ackDeadline: '', effectiveDate: last.effectiveDate || '', company: last.company || 'GDS CAPITAL INC.' } };
     write(store, updated); return updated;
   });
 }
@@ -112,9 +113,28 @@ export function saveRevision(store, actor, id, input) {
   return store.transaction(() => {
     const memo = read(store, id);
     if (memo.status !== 'published' || !memo.draft) throw new AppError('Start a revision first.');
-    const updated = { ...memo, draft: v, updatedAt: new Date().toISOString(), updatedBy: actor.username };
+    const updated = { ...memo, draft: v, submitted: null, updatedAt: new Date().toISOString(), updatedBy: actor.username };
     write(store, updated); return updated;
   });
+}
+// Dec 3, 2026 (HR): the HR Maker (or any HR team member) prepares a memo and submits it for approval; HR Managers /
+// the System Administrator are notified (bell + Feishu) and approve it with 'Approve & issue', which sends it to the
+// recipients at once. Changing the draft afterwards withdraws the submission until it is submitted again.
+export function submitMemo(store, actor, id) {
+  permit(actor, HR_TEAM);
+  return store.transaction(() => {
+    const memo = read(store, id);
+    if (memo.status === 'archived' || !memo.draft) throw new AppError('There is no draft to submit.');
+    if (memo.submitted) throw new AppError('This memo is already waiting for approval.', 409);
+    const updated = { ...memo, submitted: { by: actor.username, at: new Date().toISOString() } };
+    write(store, updated);
+    store.log(actor, 'submit', 'memos', id, null, { title: memo.draft.title, category: memo.draft.category });
+    store.notify(null, `Memo for approval: "${memo.draft.title}" (${memo.draft.category}) submitted by ${fullNameOf(store, actor.username)}. Open Memos to approve and issue it.`);
+    return updated;
+  });
+}
+export function memosForApproval(store) {
+  return store.db.prepare('SELECT data FROM memos').all().map(r => JSON.parse(r.data)).filter(m => m.submitted && m.draft && m.status !== 'archived');
 }
 export function archiveMemo(store, actor, id) {
   permit(actor, HR_MANAGERS);
@@ -174,7 +194,7 @@ export function listMemos(store, actor) {
   return store.db.prepare('SELECT data FROM memos').all().map(r => JSON.parse(r.data))
     .filter(m => HR_TEAM.includes(actor.role) || m.status !== 'draft')
     .filter(m => ((m.versions.at(-1) || m.draft)?.category !== CONFIDENTIAL_CATEGORY) || HR_MANAGERS.includes(actor.role))
-    .map(m => { const issued = m.versions.at(-1), stats = m.version ? assignmentStats(store, m, team) : null; const shown = issued || m.draft || {}; return { id: m.id, status: m.status, version: m.version, excerpt: String(shown.body || '').replace(/\s+/g, ' ').trim().slice(0, 160), author: issued?.preparedBy || m.updatedBy || m.createdBy || '', approvedBy: issued?.approvedBy || '', publishedAt: issued?.publishedAt || '', updatedAt: m.updatedAt || m.createdAt || '', recipientMode: shown.recipients?.mode || 'all', departments: shown.recipients?.departments || [], title: issued?.title || m.draft?.title, category: issued?.category || m.draft?.category, reference: issued?.reference || m.draft?.reference || '', issueDate: issued?.issueDate || m.draft?.issueDate, ackRequired: issued?.ackRequired ?? m.draft?.ackRequired, ackDeadline: issued?.ackDeadline || '', revisionInProgress: m.status === 'published' && !!m.draft, recipients: stats?.recipients ?? 0, acknowledged: stats?.acknowledged ?? 0, pending: issued?.ackRequired ? stats?.pending ?? 0 : 0, recipientNames: (stats?.rows || []).map(r => nameOf(r.employee_id)), pendingNames: issued?.ackRequired ? (stats?.rows || []).filter(r => !r.acknowledged_at).map(r => nameOf(r.employee_id)) : [], ...(() => { if (!issued?.ackRequired || m.status !== 'published') return { overdue: 0, clarifications: 0 }; const rows = versionRecipients(store, state, m, issued, team, today); return { overdue: rows.filter(r => r.status === 'overdue').length, clarifications: rows.filter(r => r.status === 'clarification').length, company: issued.company || 'GDS CAPITAL INC.' }; })() }; })
+    .map(m => { const issued = m.versions.at(-1), stats = m.version ? assignmentStats(store, m, team) : null; const shown = issued || m.draft || {}; return { id: m.id, status: m.status, version: m.version, awaitingApproval: !!(m.submitted && m.draft), submittedBy: m.submitted ? fullNameOf(store, m.submitted.by) : '', excerpt: String(shown.body || '').replace(/\s+/g, ' ').trim().slice(0, 160), author: issued?.preparedBy || m.updatedBy || m.createdBy || '', approvedBy: issued?.approvedBy || '', publishedAt: issued?.publishedAt || '', updatedAt: m.updatedAt || m.createdAt || '', recipientMode: shown.recipients?.mode || 'all', departments: shown.recipients?.departments || [], title: issued?.title || m.draft?.title, category: issued?.category || m.draft?.category, reference: issued?.reference || m.draft?.reference || '', issueDate: issued?.issueDate || m.draft?.issueDate, ackRequired: issued?.ackRequired ?? m.draft?.ackRequired, ackDeadline: issued?.ackDeadline || '', revisionInProgress: m.status === 'published' && !!m.draft, recipients: stats?.recipients ?? 0, acknowledged: stats?.acknowledged ?? 0, pending: issued?.ackRequired ? stats?.pending ?? 0 : 0, recipientNames: (stats?.rows || []).map(r => nameOf(r.employee_id)), pendingNames: issued?.ackRequired ? (stats?.rows || []).filter(r => !r.acknowledged_at).map(r => nameOf(r.employee_id)) : [], ...(() => { if (!issued?.ackRequired || m.status !== 'published') return { overdue: 0, clarifications: 0 }; const rows = versionRecipients(store, state, m, issued, team, today); return { overdue: rows.filter(r => r.status === 'overdue').length, clarifications: rows.filter(r => r.status === 'clarification').length, company: issued.company || 'GDS CAPITAL INC.' }; })() }; })
     .filter(m => !team || m.recipients)
     .sort((a, b) => (b.issueDate || '').localeCompare(a.issueDate || ''));
 }
@@ -187,7 +207,7 @@ export function memoDetail(store, actor, id) {
   const names = new Map(store.read().employees.map(e => [e.id, { name: e.name, department: e.department }]));
   const state = store.read(), today = localToday();
   const versions = memo.versions.map(v => ({ ...v, assignments: versionRecipients(store, state, memo, v, team, today).map(r => ({ ...r, ...names.get(r.employeeId) })) }));
-  return { ...memo, versions, canEdit: HR_TEAM.includes(actor.role), canPublish: HR_MANAGERS.includes(actor.role), mine: !!memo.updatedBy && memo.updatedBy === actor.username, selfIssue: actor.role === 'admin', canRecordPaper: HR_MANAGERS.includes(actor.role), ackWording: ACK_WORDING, statusLabels: STATUS_LABELS };
+  return { ...memo, versions, canEdit: HR_TEAM.includes(actor.role), canPublish: HR_MANAGERS.includes(actor.role), mine: !!memo.updatedBy && memo.updatedBy === actor.username, submittedName: memo.submitted ? fullNameOf(store, memo.submitted.by) : '', selfIssue: actor.role === 'admin', canRecordPaper: HR_MANAGERS.includes(actor.role), ackWording: ACK_WORDING, statusLabels: STATUS_LABELS };
 }
 // Employee view: memos assigned to them (each issued version they received).
 export function myMemos(store, actor) {

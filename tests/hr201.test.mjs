@@ -7,7 +7,7 @@ import { Store } from '../src/store.mjs';
 import { createEmployee, updateEmployee, directory, dashboard, employeeForm, archiveEmployee, readSettings, saveSettings, leaveCredits, saveLeaveCredits } from '../src/hr201.mjs';
 import { upload201, reviewDocument, employeeChecklist, documentSummary, document201Content, setNotApplicable } from '../src/documents201.mjs';
 import { recordView } from '../src/memo-tracking.mjs';
-import { saveMemoDraft, publishMemo, myMemos, acknowledgeMemo, memoSummary, startRevision, listMemos } from '../src/memos.mjs';
+import { saveMemoDraft, submitMemo, memosForApproval, publishMemo, myMemos, acknowledgeMemo, memoSummary, startRevision, listMemos } from '../src/memos.mjs';
 import { saveTraining, assignParticipants, updateParticipant, trainingsForEmployee, participationRows } from '../src/trainings.mjs';
 import { saveMySheet, reviewSheet, listSheets } from '../src/datasheets.mjs';
 import { completeState } from './helpers.mjs';
@@ -21,6 +21,7 @@ const form = (first, last, extra = {}) => ({
   emergency: { name: 'Demo Contact', relationship: 'Sibling', contact: '09170000001' },
   employment: { dateHired: '2026-09-01', department: 'Operations', position: 'Analyst', classification: 'Probationary', ...extra.employment },
 });
+const localTodayDemo = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 function fresh() { const store = new Store(':memory:'); const s = completeState(); s.employees = []; store.write(s); return store; }
 
 test('HR adds an employee with an automatic number; it persists after reopening; duplicates are flagged', () => {
@@ -133,6 +134,30 @@ test('an employee data sheet updates the same record only after HR approval', ()
     assert.equal(after.contact.mobile, '09179999999'); assert.equal(after.personal.middleName, 'Marie'); assert.equal(after.emergency.name, 'New Contact'); assert.equal(after.government.sss, '01-2345678-9');
     assert.equal(directory(store, hr).length, 1, 'no duplicate employee');
     assert.equal(after.contact.workEmail, 'ana@example.test', 'HR-only fields untouched');
+  } finally { store.close(); }
+});
+
+test('memos: the HR Maker prepares a Notice to Explain, submits it, the administrator approves and it reaches the employee at once', () => {
+  const store = fresh();
+  try {
+    const a = createEmployee(store, hr, form('Ana', 'Demo')).created.id;
+    const maker = { username: 'maker.demo', role: 'maker' }, ana = { role: 'employee', username: 'ana', employeeId: a };
+    const memo = saveMemoDraft(store, maker, null, { title: 'Demo notice', category: 'Notice to Explain', issueDate: localTodayDemo(), body: 'Fictional notice text.', recipients: { mode: 'employees', employees: [a] }, ackRequired: true });
+    assert.throws(() => publishMemo(store, maker, memo.id), /permission/i, 'the maker cannot issue');
+    submitMemo(store, maker, memo.id);
+    assert.throws(() => submitMemo(store, maker, memo.id), /already waiting/);
+    assert.equal(memosForApproval(store).length, 1);
+    assert.equal(listMemos(store, admin).find(m => m.id === memo.id).awaitingApproval, true);
+    assert.equal(myMemos(store, ana).length, 0, 'not delivered before approval');
+    const issued = publishMemo(store, admin, memo.id);
+    assert.equal(issued.versions[0].approvedBy, 'admin'); assert.equal(issued.versions[0].preparedBy, 'maker.demo');
+    assert.equal(issued.submitted, null); assert.equal(memosForApproval(store).length, 0);
+    assert.equal(myMemos(store, ana).length, 1, 'approved = sent to the recipient');
+    // Editing a submitted draft withdraws the submission.
+    const second = saveMemoDraft(store, maker, null, { title: 'Second demo', category: 'Notice to Explain', issueDate: localTodayDemo(), body: 'Text.', recipients: { mode: 'employees', employees: [a] } });
+    submitMemo(store, maker, second.id);
+    saveMemoDraft(store, maker, second.id, { title: 'Second demo, changed', category: 'Notice to Explain', issueDate: localTodayDemo(), body: 'Text.', recipients: { mode: 'employees', employees: [a] } });
+    assert.equal(memosForApproval(store).length, 0);
   } finally { store.close(); }
 });
 
