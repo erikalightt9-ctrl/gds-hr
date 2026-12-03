@@ -5256,3 +5256,5 @@ dialog.erv-dialog[open] { display: flex; flex-direction: column; max-height: cal
 .erv-dialog .erv-body { flex: 1; min-height: 0; overflow-y: auto; }
 .erv-dialog .dialog-foot { position: static; flex: none; }
 @media (max-width: 760px) { .erv-dialog .erv-card header { font-size: 16px; } .erv-dialog .expl-day-cell strong { font-size: 18px; } .erv-dialog .expl-day-cell > svg { width: 26px; height: 26px; } }
+/* Late explanation before time out (Dec 3, 2026) */
+#late-explain .form-error { color: #b3261e; font-weight: 600; margin: 4px 0 0; }

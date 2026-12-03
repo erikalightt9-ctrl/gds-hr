@@ -472,6 +472,8 @@ export function createPortal(ctx) {
       confirmBox(`Time ${kind} submitted`, `Your <strong>${extra.mode === 'outside' ? 'off-site work ' : ''}time ${kind}</strong> at <strong>${recordedAt}</strong> was recorded with your location${extra.mode === 'outside' ? ' and your reason' : ''}.${kind === 'in' ? '<br>Remember to time out at the end of your shift.' : '<br>Thank you, have a good rest!'}`);
     } catch (error) {
       if (!/fetch|network|connect/i.test(error.message)) pendingClock = null; dirty = false; button.disabled = false;
+      // Late time in not yet explained (Dec 3, 2026): explain first, then the same time out is recorded.
+      if (/^Late explanation:/.test(error.message)) { button.textContent = `Time ${kind}`; lateExplainDialog(error.message, () => clock(kind, button, extra)); return; }
       // Time out more than 1 hour after the schedule (Dec 1, 2026): ask the overtime reason, then record the time out with it.
       if (/^Overtime reason:/.test(error.message)) {
         button.textContent = `Time ${kind}`;
@@ -521,6 +523,25 @@ export function createPortal(ctx) {
   // Off-site work time in / out. GPS (high accuracy) -> the server finds the readable address -> the employee checks it,
   // may correct the wording (never the coordinates), confirms, and submits. Nothing is recorded until then.
   const OFFSITE_PURPOSES = ['Client meeting', 'Field work / site visit', 'Bank or government errand', 'Delivery or pick-up', 'Training or seminar', 'Work from home (approved)', 'Company event', 'Other'];
+  // Explain a late time in before time out (Dec 3, 2026, HR). The server message names the date as [YYYY-MM-DD].
+  function lateExplainDialog(message, after) {
+    const date = (message.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] || '';
+    const text = message.replace(/^Late explanation:\s*/, '').replace(/\[\d{4}-\d{2}-\d{2}\]\s*/, '');
+    openDialog('Explain your late time in', `<form id="late-explain" class="dialog-body"><p>${esc(text.charAt(0).toUpperCase() + text.slice(1))}</p><label class="field">Reason<select name="reason" required><option value="">Choose a reason…</option>${EXPLANATION_REASONS.map(r => `<option>${esc(r)}</option>`).join('')}<option value="Other">Other (please specify)</option></select></label><label class="field hidden" data-le-other>Other reason<input name="reasonOther" maxlength="200"></label><label class="field">Explanation<textarea name="explanation" rows="3" required minlength="3" maxlength="2000" placeholder="What happened?"></textarea></label><p class="legend">Sent to HR for review. Your time out is recorded right after.</p><p class="form-error" data-le-error hidden></p><div class="dialog-actions"><button class="primary">Send explanation and time out</button></div></form>`, '<div class="dialog-foot"><button data-close>Cancel</button></div>');
+    const form = dialog.querySelector('#late-explain'), other = form.querySelector('[data-le-other]'), error = form.querySelector('[data-le-error]');
+    form.elements.reason.onchange = () => { const show = form.elements.reason.value === 'Other'; other.classList.toggle('hidden', !show); form.elements.reasonOther.required = show; };
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      const values = Object.fromEntries(new FormData(form)), reason = values.reason === 'Other' ? String(values.reasonOther || '').trim() : values.reason;
+      const submit = form.querySelector('button.primary'); submit.disabled = true;
+      try {
+        if (!date) throw new Error('The date could not be read. Use Attendance → Explanations, then time out again.');
+        if (reason.length < 3) throw new Error('Type the other reason (at least 3 characters).');
+        await api('/me/explanations', { date, reason, explanation: String(values.explanation || '').trim(), requestedOffset: 0, documentId: '' });
+        dialog.close(); toast('Explanation sent to HR.'); after();
+      } catch (e) { error.textContent = e.message; error.hidden = false; submit.disabled = false; }
+    };
+  }
   function offsiteDialog(kind, overtimeReason = '') {
     let reading = null, found = null;
     dirty = true;
@@ -582,6 +603,7 @@ export function createPortal(ctx) {
       } catch (error) {
         // Time out more than 1 hour after the schedule: show the overtime reason box in this form.
         const otWrap = form.querySelector('[data-ot-reason]');
+        if (/^Late explanation:/.test(error.message)) { dialog.close(); lateExplainDialog(error.message, () => toast('Explanation sent. Tap Time out again to record your off-site time out.')); return; }
         if (/^Overtime reason:/.test(error.message) && otWrap) { otWrap.hidden = false; otWrap.querySelector('textarea').required = true; otWrap.querySelector('textarea').focus(); }
         showError(/stale/i.test(error.message) ? 'Your location reading is more than 5 minutes old. Detect your location again, then submit.' : error.message.replace(/^Overtime reason:\s*/, 'Overtime: '));
         submit.textContent = `Submit off-site time ${kind}`; ready();
