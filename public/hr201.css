@@ -5317,3 +5317,4 @@ dialog.erv-dialog[open] { display: flex; flex-direction: column; max-height: cal
 .pcs tr.pcs-total > * { font-weight: 800; color: #082d70 !important; font-size: 14px !important; border-top: 2px solid #dce7fa; background: #f7faff; }
 .pcs-steps { margin-top: 10px; } .pcs-steps > summary { cursor: pointer; font-weight: 700; color: #1555b8; padding: 6px 0; }
 .pcd-source .pcs.table-wrap { max-height: none; } .pcd-source .pcs td { white-space: normal !important; } .pcd-source .pcs td.num, .pcd-source .pcs td.pcs-item { white-space: nowrap !important; }
+.pcs tr.pcs-band > td.num { text-align: right !important; }

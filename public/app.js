@@ -1174,33 +1174,28 @@ function contributionNote(key, value, r) {
 // stays available under "Show every step". Holiday pay = holiday days taken out of basic + holiday-work premiums.
 function sourceSummary(r) {
   const n2 = v => Number(v || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const hrs = v => `${Math.round((v || 0) * 100) / 100} h`;
+  const unit = (v, one, many) => { const x = Math.round((v || 0) * 100) / 100; return `${x} ${x === 1 ? one : many}`; }, hrs = v => unit(v, 'hr', 'hrs'), days = v => unit(v, 'day', 'days');
   const e = r.earnings || {}, d = r.deductions || {}, q = r.quantities || {}, sumOf = (o, keys) => keys.reduce((t, k) => t + (o[k] || 0), 0);
   const rate = r.adjustmentRate || r.dailyRate || 0, holidayDays = Math.max(0, Math.min(r.holidayPay || 0, e.basic || 0));
   const basic = Math.round(((e.basic || 0) - holidayDays) * 100) / 100;
   const OT = [['regularOT', 'regular'], ['restDay', 'rest day'], ['restOT', 'rest day OT'], ['specialOT', 'special holiday OT'], ['regularHolidayOT', 'regular holiday OT'], ['otherOT', 'other holiday OT']];
-  const HOL = ['specialHoliday', 'regularHoliday', 'otherHoliday'], premium = sumOf(e, HOL);
-  const otText = OT.filter(([k]) => e[k]).map(([k, l]) => `${hrs(q[k])} ${l}`).join(' · ');
+  const HOL = ['specialHoliday', 'regularHoliday', 'otherHoliday'], premium = sumOf(e, HOL), OTHER = ['allowance', 'additional', 'thirteenth'];
+  const otHours = OT.reduce((t, [k]) => t + (e[k] ? q[k] || 0 : 0), 0), part = (keys, o) => keys.filter(k => o[k]).map(k => `${names[k] || label(k)} ₱${n2(o[k])}`).join(' · ');
+  // [item, number, amount, hover detail]
   const earn = [
-    ['Basic', rate ? `${n2(basic / rate)} days × ₱${n2(rate)} daily rate` : 'Days credited this cutoff', basic],
-    ['Overtime hours', otText || 'No approved overtime', sumOf(e, OT.map(([k]) => k))],
-    ['Night differential', e.nsd ? `${hrs(q.nsd)} at night (10 PM – 6 AM)` : 'No night hours', e.nsd || 0],
-    ['Leave pay', e.leavePay ? `${n2(r.paidLeaveDays ?? (rate ? e.leavePay / rate : 0))} paid leave days` : 'No paid leave', e.leavePay || 0],
-    ['Holiday pay', holidayDays || premium ? [holidayDays ? `${r.holidayDays ?? 0} holiday day(s) ₱${n2(holidayDays)}` : '', premium ? `holiday-work premium ₱${n2(premium)}` : ''].filter(Boolean).join(' + ') : 'No holidays', holidayDays + premium]
+    ['Basic Salary', days(rate ? basic / rate : r.creditedDays ?? r.daysPresent), basic, rate ? `days credited × ₱${n2(rate)} daily rate` : ''],
+    ['Overtime Pay', hrs(otHours), sumOf(e, OT.map(([k]) => k)), OT.filter(([k]) => e[k]).map(([k, l]) => `${hrs(q[k])} ${l} ₱${n2(e[k])}`).join(' · ')],
+    ['Night Differential', hrs(e.nsd ? q.nsd : 0), e.nsd || 0, 'hours between 10 PM and 6 AM'],
+    ['Leave Pay', days(e.leavePay ? r.paidLeaveDays ?? (rate ? e.leavePay / rate : 0) : 0), e.leavePay || 0, 'paid leave days'],
+    ['Holiday Pay', days(holidayDays ? r.holidayDays ?? 0 : 0), holidayDays + premium, premium ? `holiday days ₱${n2(holidayDays)} + holiday-work premium ₱${n2(premium)}` : 'holiday days']
   ];
-  const otherAdd = sumOf(e, ['allowance', 'additional', 'thirteenth']);
-  if (otherAdd) earn.push(['Other additions', ['allowance', 'additional', 'thirteenth'].filter(k => e[k]).map(k => `${names[k] || label(k)} ₱${n2(e[k])}`).join(' · '), otherAdd]);
-  const contrib = k => { const f = r.contributionFactor; return !d[k] ? (f === 0 ? 'Deducted on the other cutoff' : 'None this cutoff') : f === undefined || f === 1 ? 'Employee share, full monthly amount' : `Employee share ₱${n2(d[k] / f)} monthly × ${f}`; };
-  const loanKeys = ['loans', 'salaryDeduction'], main = new Set(['SSS', 'PhilHealth', 'Pag-IBIG', ...loanKeys]);
-  const others = Object.keys(d).filter(k => !main.has(k) && d[k]);
-  const ded = [
-    ['SSS', contrib('SSS'), d.SSS || 0], ['PhilHealth', contrib('PhilHealth'), d.PhilHealth || 0], ['Pag-IBIG', contrib('Pag-IBIG'), d['Pag-IBIG'] || 0],
-    ['Salary loan', sumOf(d, loanKeys) ? [...(r.loanDeductions || []).map(l => `${l.type || l.reference || 'Loan'} ₱${n2(l.amount)}`), d.salaryDeduction ? `salary deduction ₱${n2(d.salaryDeduction)}` : ''].filter(Boolean).join(' · ') || 'Loan amortization' : 'No loan this cutoff', sumOf(d, loanKeys)],
-    ['Others', others.length ? others.map(k => `${names[k] || label(k)} ₱${n2(d[k])}`).join(' · ') : 'None', sumOf(d, others)]
-  ];
-  const line = ([item, how, amount]) => `<tr><td class="pcs-item">${esc(item)}</td><td>${esc(how)}</td><td class="num">${money(amount)}</td></tr>`;
+  if (sumOf(e, OTHER)) earn.push(['Other Additions', '', sumOf(e, OTHER), part(OTHER, e)]);
+  const loanKeys = ['loans', 'salaryDeduction'], main = new Set(['SSS', 'PhilHealth', 'Pag-IBIG', ...loanKeys]), others = Object.keys(d).filter(k => !main.has(k) && d[k]);
+  const ded = [['SSS', '', d.SSS || 0, ''], ['PhilHealth', '', d.PhilHealth || 0, ''], ['Pag-IBIG', '', d['Pag-IBIG'] || 0, ''], ['Salary Loan', '', sumOf(d, loanKeys), part(loanKeys, d)], ['Other Deductions', '', sumOf(d, others), part(others, d)]];
+  const line = ([item, no, amount, tip]) => `<tr${tip ? ` title="${esc(tip)}"` : ''}><td class="pcs-item">${esc(item)}</td><td>${esc(no)}</td><td class="num">${money(amount)}</td></tr>`;
   const total = (t, v) => `<tr class="pcs-total"><td colspan="2">${t}</td><td class="num">${money(v)}</td></tr>`;
-  return `<div class="table-wrap pcs"><table><thead><tr><th>Item</th><th>How it was computed</th><th class="num">Amount</th></tr></thead><tbody><tr class="pcs-band"><td colspan="3">Earnings</td></tr>${earn.map(line).join('')}${total('Gross pay', r.gross)}<tr class="pcs-band"><td colspan="3">Deductions</td></tr>${ded.map(line).join('')}${total('Total deductions', r.totalDeductions)}${total('Net pay', r.net)}</tbody></table></div>`;
+  const band = (t, no = '') => `<tr class="pcs-band"><td>${t}</td><td>${no}</td><td class="num">Amount</td></tr>`;
+  return `<div class="table-wrap pcs"><table><tbody>${band('Earnings', 'No.')}${earn.map(line).join('')}${total('Total Gross Earnings', r.gross)}${band('Deductions')}${ded.map(line).join('')}${total('Total Deductions', r.totalDeductions)}${band('Payroll Summary')}<tr><td class="pcs-item">Gross Earnings</td><td></td><td class="num">${money(r.gross)}</td></tr><tr><td class="pcs-item">Total Deductions</td><td></td><td class="num">${money(r.totalDeductions)}</td></tr>${total('Net Salary', r.net)}</tbody></table></div>`;
 }
 async function showSalary(id, component = '') {
   if (!currentRun) return;
