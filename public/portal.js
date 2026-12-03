@@ -720,12 +720,32 @@ export function createPortal(ctx) {
   // review (with the Review button), those sent back, and decisions already made.
   // view 'reviewed' (its own Attendance tab) shows only the decided explanations; the Explanations tab shows the rest.
   // Waiting for the Employee (Nov 26, 2026 design): clipboard header with the number of employees, red-headed table, late pills.
+  // Paging of Waiting for the Employee (Dec 3, 2026 design): 10 rows a page, rows hidden (not removed) so the bell can still find them.
+  const WFE_PAGE = 10;
+  let waitingList = [];
+  function wfePage(section, page) {
+    const rows = [...section.querySelectorAll('[data-wfe-row]')], pages = Math.max(1, Math.ceil(rows.length / WFE_PAGE)), p = Math.min(Math.max(1, page), pages);
+    rows.forEach((r, i) => { r.hidden = i < (p - 1) * WFE_PAGE || i >= p * WFE_PAGE; });
+    const pager = section.querySelector('[data-wfe-pager]'); if (pager) pager.innerHTML = wfePager(p, rows.length);
+  }
+  function wfePager(p, total) {
+    const pages = Math.max(1, Math.ceil(total / WFE_PAGE)), from = (p - 1) * WFE_PAGE + 1, to = Math.min(p * WFE_PAGE, total);
+    const b = (page, label, aria, cls = '') => `<button type="button" class="${cls}" data-wfe-page="${page}" aria-label="${aria}"${page < 1 || page > pages || page === p ? ' disabled' : ''}>${label}</button>`;
+    return `<span>Showing ${from}–${to} of ${total} record${total === 1 ? '' : 's'}</span><nav>${b(1, '«', 'First page')}${b(p - 1, '‹', 'Previous page')}${Array.from({ length: pages }, (_, i) => b(i + 1, i + 1, `Page ${i + 1}`, i + 1 === p ? 'on' : '')).join('')}${b(p + 1, '›', 'Next page')}${b(pages, '»', 'Last page')}</nav>`;
+  }
+  // Review a late arrival that has no explanation yet: the day's attendance and what happens next.
+  function reviewWaiting(d) {
+    openDialog('Late arrival without explanation', `<div class="dialog-body wfe-dialog"><p class="wfe-who"><strong>${esc(d.employeeName)}</strong> · ${esc(d.date)}</p><div class="expl-day" data-expl-day><span class="legend">Loading time in / out…</span></div><p class="legend">No explanation yet. The employee was notified and is asked for it in the portal (Attendance → Explanations). The late time follows the payroll lateness rules either way.</p></div>`, '<div class="dialog-foot"><button data-close>Close</button></div>');
+    showExplanationDay(dialog.querySelector('[data-expl-day]'), d);
+  }
   function waitingFor(data, day) {
     const g = p => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
     const I = { clip: g('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 13l2 2 4-4"/>'), people: g('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5c1.9.8 3 2.9 3 5.5"/>'), cal: g('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/>'), person: g('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>'), clock: g('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'), in: g('<path d="M10 17l5-5-5-5M15 12H3M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/>'), hour: g('<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>') };
+    I.eye = g('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
     const th = (i, t) => `<th><span class="th-i">${i}${t}</span></th>`, people = new Set(data.due.map(d => d.employeeId || d.employeeName)).size;
+    waitingList = data.due;
     return `<section class="wfe" data-expl-waiting><header class="ahd"><span class="ahd-ico">${I.clip}</span><div class="ahd-text"><h2>Waiting for the Employee</h2><p>Time in 15 minutes or more after the scheduled start of that day, with no explanation yet.</p></div><div class="ahd-count"><span>${I.people}</span><div><strong>${people}</strong><small>Employee${people === 1 ? '' : 's'}</small></div></div></header>
-      <div class="table-wrap rtable"><table><thead><tr>${th(I.cal, 'Date')}${th(I.person, 'Employee')}${th(I.clock, 'Scheduled')}${th(I.in, 'Time In')}${th(I.hour, 'Late')}</tr></thead><tbody>${data.due.map(d => `<tr><td><span data-expl-date="${esc(d.date)}">${esc(day(d.date))}</span></td><td><strong>${esc(d.employeeName)}</strong></td><td>${esc(d.scheduledIn)}</td><td>${esc(d.timeIn)}</td><td><span class="wfe-late${d.lateMinutes >= 120 ? ' wfe-high' : ''}">${d.lateMinutes} min</span></td></tr>`).join('') || '<tr><td colspan="5" class="empty">Every late arrival has an explanation.</td></tr>'}</tbody></table></div></section>`;
+      <div class="table-wrap rtable"><table><thead><tr>${th(I.cal, 'Date')}${th(I.person, 'Employee')}${th(I.clock, 'Scheduled')}${th(I.in, 'Time In')}${th(I.hour, 'Late')}<th>Action</th></tr></thead><tbody>${data.due.map((d, i) => `<tr data-wfe-row="${i}"${i >= WFE_PAGE ? ' hidden' : ''}><td><span data-expl-date="${esc(d.date)}">${esc(day(d.date))}</span></td><td><strong>${esc(d.employeeName)}</strong></td><td>${esc(d.scheduledIn)}</td><td>${esc(d.timeIn)}</td><td><span class="wfe-late${d.lateMinutes >= 120 ? ' wfe-high' : ''}">${d.lateMinutes} min</span></td><td><button type="button" class="wfe-review" data-wfe-review="${i}">${I.eye}Review</button></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Every late arrival has an explanation.</td></tr>'}</tbody></table></div>${data.due.length ? `<footer class="wfe-foot" data-wfe-pager>${wfePager(1, data.due.length)}</footer>` : ''}</section>`;
   }
   function explanationsSection(data, view = 'open') {
     explanationList = data.explanations;
@@ -787,6 +807,8 @@ export function createPortal(ctx) {
     if (button.dataset.location) { const event = [...(historyOverride || employeeData?.history || []), ...(liveData?.history || [])].find(e => e.id === button.dataset.location); if (event) map(event); }
     if (button.hasAttribute('data-earlier-history')) { const current = historyOverride || employeeData.history; const earlier = await api(`/me/history?before=${encodeURIComponent(current.at(-1).id)}`); historyOverride = [...current, ...earlier]; historyEnd = earlier.length < 200; render(); }
     if (button.dataset.liveFilter) { liveFilter = button.dataset.liveFilter; render(); }
+    if (button.dataset.wfePage) { wfePage(button.closest('[data-expl-waiting]'), Number(button.dataset.wfePage)); return; }
+    if (button.dataset.wfeReview) { const d = waitingList[Number(button.dataset.wfeReview)]; if (d) reviewWaiting(d); return; }
     if (button.dataset.reviewExplanation) {
       const explanation = explanationList.find(e => e.id === button.dataset.reviewExplanation);
       // Dec 3, 2026 design: navy header, quoted explanation, icon tiles for the day, icon labels.

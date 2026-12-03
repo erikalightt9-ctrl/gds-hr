@@ -259,6 +259,7 @@ function showExplanationFocus(box) {
   if (!section) return;
   const rows = focus.focus === 'waiting' ? [...section.querySelectorAll('[data-expl-date]')].filter(s => !focus.dates?.length || focus.dates.includes(s.dataset.explDate)).map(s => s.closest('tr')).filter(Boolean) : [];
   if (focus.focus === 'waiting' && !rows.length) toast('These late arrivals have been explained since.');
+  if (rows.some(r => r.hidden)) section.querySelectorAll('[data-wfe-row]').forEach(r => { r.hidden = false; });   // paged list: show every row
   rows.forEach(r => r.classList.add('bell-target'));
   (rows[0] || section).scrollIntoView({ block: 'center' });
 }
