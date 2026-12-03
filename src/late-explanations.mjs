@@ -19,7 +19,7 @@ const profileOf = (state, id) => (state.employeeProfiles || []).find(p => p.empl
 const explainedDays = store => new Set(store.db.prepare('SELECT employee_id, data FROM attendance_explanations').all().map(r => `${r.employee_id}|${JSON.parse(r.data).date}`));
 
 // Lateness against the schedule that applied on that date (a record keeps the start it was recorded against).
-function lateOn(state, employee, date, timeIn, recordedStart) {
+export function lateOn(state, employee, date, timeIn, recordedStart) {
   const schedule = scheduleOn(employee, profileOf(state, employee.id), date, ruleOn(state, date));
   if (schedule.flexible) return null;
   const start = recordedStart || schedule.start;

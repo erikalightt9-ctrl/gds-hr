@@ -4,6 +4,23 @@ import { bindReasonPickers, readReason, passkeyCreate, passkeySupported, screenL
 const componentNames = { basic: 'Basic salary', holidayPay: 'Holiday pay', leavePay: 'Leave pay', regularOT: 'Regular overtime', restDay: 'Rest day pay', restOT: 'Rest day overtime', nsd: 'Night shift differential', specialHoliday: 'Special holiday pay', specialOT: 'Special holiday overtime', regularHoliday: 'Regular / double holiday pay', regularHolidayOT: 'Holiday overtime', otherHoliday: 'Other holiday pay', otherOT: 'Other holiday overtime', allowance: 'Allowances', additional: 'Additional pay', thirteenth: '13th month pay', late: 'Late deduction', undertime: 'Undertime', absence: 'Unpaid leave / absence', tax: 'Withholding tax', loans: 'Loan deductions', other: 'Other authorized deductions', SSS: 'SSS', PhilHealth: 'PhilHealth', 'Pag-IBIG': 'Pag-IBIG' };
 // Common reasons for an attendance explanation (late, undertime, missed clock-in/out). "Other" lets the employee type one.
 const EXPLANATION_REASONS = ['Traffic / transportation delay', 'Medical / health reason', 'Family emergency', 'Official business / client meeting', 'Work from home / field work', 'Forgot to time in or time out', 'System or device problem (GPS / app / internet)', 'Weather / natural calamity', 'Approved schedule change'];
+// Icons of the explanation review window (Dec 3, 2026 design).
+const ERV_ICON = {
+  "head":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"erv-head-ico\"><rect x=\"3\" y=\"4\" width=\"15\" height=\"14\" rx=\"2\"/><path d=\"M3 9h15M7 2v4M14 2v4M6.5 12.5h2M10.5 12.5h2M6.5 15h2\"/><circle cx=\"17.5\" cy=\"17.5\" r=\"4.5\" fill=\"#14306e\"/><path d=\"M17.5 15.5v2l1.5 1\"/></svg>",
+  "person":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"erv-avatar\"><circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5\"/></svg>",
+  "clock":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/></svg>",
+  "quote":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"erv-q\"><path d=\"M10 7H6a2 2 0 0 0-2 2v3h5v5H4M20 7h-4a2 2 0 0 0-2 2v3h5v5h-5\"/></svg>",
+  "cal":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 10h18M8 3v4M16 3v4M7 14h2M11 14h2M15 14h2M7 17h2M11 17h2\"/></svg>",
+  "out":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8M10 12h11M17 8l4 4-4 4\"/></svg>",
+  "glass":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 3h12M6 21h12M7 3c0 4 5 5 5 9M17 3c0 4-5 5-5 9M7 21c0-4 5-5 5-9M17 21c0-4-5-5-5-9\"/><path d=\"M9.5 19h5\"/></svg>",
+  "bag":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"7\" width=\"18\" height=\"13\" rx=\"2\"/><path d=\"M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12h18M12 12v2\"/></svg>",
+  "scale":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3v18M5 21h14M5 7h14M8 7l-3 7a3 3 0 0 0 6 0zM16 7l-3 7a3 3 0 0 0 6 0z\"/></svg>",
+  "check":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"erv-sel-ico\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M7.5 12.5l3 3 6-6\" stroke=\"#fff\"/></svg>",
+  "minus":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M7 12h10\" stroke=\"#fff\"/></svg>",
+  "pen":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 20h4L19 9l-4-4L4 16zM14 6l4 4\"/></svg>",
+  "undo":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 5v5h5\"/><path d=\"M5 10a8 8 0 1 1 2 6\"/></svg>",
+  "tick":"<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg>"
+};
 // Employee menu order: me first, then time, pay and company items.
 // Employee menu icons (outline).
 const MENU_ICON = {
@@ -224,17 +241,18 @@ export function createPortal(ctx) {
       const d = (days.days || days).find(x => x.date === e.date);
       if (!d || (!d.timeIn && !d.timeOut)) { box.innerHTML = '<span class="legend">No time in / out on record for this day.</span>'; return; }
       const sched = d.scheduled?.start ? `${d.scheduled.start}${d.scheduled.end ? `–${d.scheduled.end}` : ''}${d.scheduled.flexible ? ' (flexible)' : ''}` : '—';
-      const cell = (label, value, cls = '') => `<div class="expl-day-cell ${cls}"><small>${label}</small><strong>${esc(value)}</strong></div>`;
-      box.innerHTML = cell('Schedule', sched) + cell('Time in', d.timeIn || '—') + cell('Time out', d.timeOut ? `${d.timeOut}${d.endNextDay ? ' (+1 day)' : ''}` : 'Not yet logged') + cell('Late', d.late ? `${d.late} min` : '0', d.late ? 'late' : '') + cell('Hours worked', d.hoursWorked == null ? '—' : `${d.hoursWorked} h`);
+      const cell = (icon, label, value, cls = '') => `<div class="expl-day-cell ${cls}">${ERV_ICON[icon]}<span><small>${label}</small><strong>${esc(value)}</strong></span></div>`;
+      box.innerHTML = cell('cal', 'Schedule', sched) + cell('clock', 'Time in', d.timeIn || '—') + cell('out', 'Time out', d.timeOut ? `${d.timeOut}${d.endNextDay ? ' (+1 day)' : ''}` : 'Not yet logged') + cell('glass', 'Late', d.late ? `${d.late} min` : '0', d.late ? 'late' : '') + cell('bag', 'Hours worked', d.hoursWorked == null ? '—' : `${d.hoursWorked} h`);
     } catch { box.innerHTML = '<span class="legend">Time in / out could not be loaded.</span>'; }
   }
   // One explanation with its comments; the employee gets a reply box when HR sent it back.
   function explanationCard(e, view) {
-    const STATUS = { pending: ['Waiting for HR review', 'pending'], returned: ['Sent back by HR · reply needed', 'rejected'], approved: [e.outcome === 'excused' ? 'Late excused' : 'Late confirmed', ''], rejected: ['Rejected', 'rejected'], waived: ['Waived · not required (Jan–Oct 2026)', 'neutral'] };
+    const STATUS = { pending: ['Waiting for HR review', 'pending'], returned: ['Sent back by HR · reply needed', 'rejected'], approved: [e.autoApproved && !e.hrReviewedAt ? 'Accepted – Late confirmed (automatic)' : e.outcome === 'excused' ? 'Late excused' : 'Late confirmed', ''], rejected: ['Rejected', 'rejected'], waived: ['Waived · not required (Jan–Oct 2026)', 'neutral'] };
     const [label, kind] = STATUS[e.status] || [e.status, 'neutral'];
     const thread = (e.comments || []).map(c => `<div class="expl-comment ${c.side}"><strong>${c.side === 'hr' ? 'HR' : view === 'employee' ? 'You' : 'Employee'}</strong> · <small>${esc(stamp(c.at))}</small><p>${esc(c.text)}</p></div>`).join('');
     const reply = view === 'employee' && e.status === 'returned' ? `<form class="expl-reply" data-explanation-reply="${esc(e.id)}"><textarea name="comment" required minlength="3" maxlength="2000" placeholder="Reply to HR"></textarea><button class="primary">Send reply</button></form>` : '';
-    const decided = ['approved', 'rejected'].includes(e.status) ? `<p class="legend">HR decision: ${esc(e.note || '—')}${e.status === 'approved' ? (e.outcome === 'excused' ? ' · late excused' : ` · late confirmed, offset ${e.approvedOffset} min`) : ''}</p>` : '';
+    const auto = e.autoApproved && !e.hrReviewedAt;
+    const decided = ['approved', 'rejected'].includes(e.status) ? `<p class="legend">${auto ? `Automatic decision: late confirmed, ${e.lateMinutes ?? e.approvedOffset} min late (time in ${esc(e.timeIn || '—')}, schedule ${esc(e.scheduledIn || '—')}), offset ${e.approvedOffset} min for the record only. ${(e.lateMinutes ?? 0) >= 15 ? 'The late time is still deducted from pay.' : 'Under 15 minutes: grace period applies.'}` : `HR decision: ${esc(e.note || '—')}${e.status === 'approved' ? (e.outcome === 'excused' ? ' · late excused' : ` · late confirmed, offset ${e.approvedOffset} min`) : ''}`}</p>` : '';
     return `<article class="expl-card"><header><strong>${esc(e.date)}</strong> · ${esc(e.reason)} <span class="badge ${kind}">${esc(label)}</span></header><p>${esc(e.explanation)}</p>${thread}${decided}${reply}</article>`;
   }
   function explanationContent(data) {
@@ -399,7 +417,7 @@ export function createPortal(ctx) {
         if (form.dataset.explanationReply) { await api(`/me/explanations/${form.dataset.explanationReply}/reply`, { comment: values.comment }); confirmation = ['Reply sent', 'Your reply was sent to HR. The explanation is back in HR\'s review list.']; }
         if (form.hasAttribute('data-employee-explanation')) {
           if (values.reason === 'Other') { values.reason = String(values.reasonOther || '').trim(); if (values.reason.length < 3) throw new Error('Type the other reason (at least 3 characters).'); }
-          delete values.reasonOther; await api('/me/explanations', { ...values, requestedOffset: Number(values.requestedOffset) }); confirmation = ['Explanation submitted', 'Your explanation was sent to HR for review. You will be notified here when HR decides.']; }
+          delete values.reasonOther; const sent = await api('/me/explanations', { ...values, requestedOffset: Number(values.requestedOffset) }); confirmation = sent.autoApproved ? ['Explanation accepted', `Your explanation was accepted (Late confirmed). You were ${sent.lateMinutes} minutes late; ${sent.lateMinutes >= 15 ? 'the late time is still deducted from your pay.' : 'late under 15 minutes follows the grace period.'}`] : ['Explanation submitted', 'Your explanation was sent to HR for review. You will be notified here when HR decides.']; }
         if (form.hasAttribute('data-employee-upload')) {
           const file = form.elements.file.files[0]; if (!file || file.size > 5 * 1024 * 1024) throw new Error('Select a PDF, PNG or JPEG up to 5 MB.');
           const encoded = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error('Unable to read file.')); reader.readAsDataURL(file); });
@@ -455,6 +473,8 @@ export function createPortal(ctx) {
       confirmBox(`Time ${kind} submitted`, `Your <strong>${extra.mode === 'outside' ? 'off-site work ' : ''}time ${kind}</strong> at <strong>${recordedAt}</strong> was recorded with your location${extra.mode === 'outside' ? ' and your reason' : ''}.${kind === 'in' ? '<br>Remember to time out at the end of your shift.' : '<br>Thank you, have a good rest!'}`);
     } catch (error) {
       if (!/fetch|network|connect/i.test(error.message)) pendingClock = null; dirty = false; button.disabled = false;
+      // Late time in not yet explained (Dec 3, 2026): explain first, then the same time out is recorded.
+      if (/^Late explanation:/.test(error.message)) { button.textContent = `Time ${kind}`; lateExplainDialog(error.message, () => clock(kind, button, extra)); return; }
       // Time out more than 1 hour after the schedule (Dec 1, 2026): ask the overtime reason, then record the time out with it.
       if (/^Overtime reason:/.test(error.message)) {
         button.textContent = `Time ${kind}`;
@@ -504,6 +524,25 @@ export function createPortal(ctx) {
   // Off-site work time in / out. GPS (high accuracy) -> the server finds the readable address -> the employee checks it,
   // may correct the wording (never the coordinates), confirms, and submits. Nothing is recorded until then.
   const OFFSITE_PURPOSES = ['Client meeting', 'Field work / site visit', 'Bank or government errand', 'Delivery or pick-up', 'Training or seminar', 'Work from home (approved)', 'Company event', 'Other'];
+  // Explain a late time in before time out (Dec 3, 2026, HR). The server message names the date as [YYYY-MM-DD].
+  function lateExplainDialog(message, after) {
+    const date = (message.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] || '';
+    const text = message.replace(/^Late explanation:\s*/, '').replace(/\[\d{4}-\d{2}-\d{2}\]\s*/, '');
+    openDialog('Explain your late time in', `<form id="late-explain" class="dialog-body"><p>${esc(text.charAt(0).toUpperCase() + text.slice(1))}</p><label class="field">Reason<select name="reason" required><option value="">Choose a reason…</option>${EXPLANATION_REASONS.map(r => `<option>${esc(r)}</option>`).join('')}<option value="Other">Other (please specify)</option></select></label><label class="field hidden" data-le-other>Other reason<input name="reasonOther" maxlength="200"></label><label class="field">Explanation<textarea name="explanation" rows="3" required minlength="3" maxlength="2000" placeholder="What happened?"></textarea></label><p class="legend">Accepted automatically (the late time is still deducted). Your time out is recorded right after.</p><p class="form-error" data-le-error hidden></p><div class="dialog-actions"><button class="primary">Send explanation and time out</button></div></form>`, '<div class="dialog-foot"><button data-close>Cancel</button></div>');
+    const form = dialog.querySelector('#late-explain'), other = form.querySelector('[data-le-other]'), error = form.querySelector('[data-le-error]');
+    form.elements.reason.onchange = () => { const show = form.elements.reason.value === 'Other'; other.classList.toggle('hidden', !show); form.elements.reasonOther.required = show; };
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      const values = Object.fromEntries(new FormData(form)), reason = values.reason === 'Other' ? String(values.reasonOther || '').trim() : values.reason;
+      const submit = form.querySelector('button.primary'); submit.disabled = true;
+      try {
+        if (!date) throw new Error('The date could not be read. Use Attendance → Explanations, then time out again.');
+        if (reason.length < 3) throw new Error('Type the other reason (at least 3 characters).');
+        await api('/me/explanations', { date, reason, explanation: String(values.explanation || '').trim(), requestedOffset: 0, documentId: '' });
+        dialog.close(); toast('Explanation sent to HR.'); after();
+      } catch (e) { error.textContent = e.message; error.hidden = false; submit.disabled = false; }
+    };
+  }
   function offsiteDialog(kind, overtimeReason = '') {
     let reading = null, found = null;
     dirty = true;
@@ -565,6 +604,7 @@ export function createPortal(ctx) {
       } catch (error) {
         // Time out more than 1 hour after the schedule: show the overtime reason box in this form.
         const otWrap = form.querySelector('[data-ot-reason]');
+        if (/^Late explanation:/.test(error.message)) { dialog.close(); lateExplainDialog(error.message, () => toast('Explanation sent. Tap Time out again to record your off-site time out.')); return; }
         if (/^Overtime reason:/.test(error.message) && otWrap) { otWrap.hidden = false; otWrap.querySelector('textarea').required = true; otWrap.querySelector('textarea').focus(); }
         showError(/stale/i.test(error.message) ? 'Your location reading is more than 5 minutes old. Detect your location again, then submit.' : error.message.replace(/^Overtime reason:\s*/, 'Overtime: '));
         submit.textContent = `Submit off-site time ${kind}`; ready();
@@ -719,10 +759,11 @@ export function createPortal(ctx) {
       const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
       const CAL = svg('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/>'), PEOPLE = svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5c1.9.8 3 2.9 3 5.5"/>'), CHECK = svg('<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>'), X = svg('<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>');
       const initials = n => { const [last, first] = String(n).split(',').map(x => x.trim()); return `${(first || last || '?')[0]}${first ? last[0] : ''}`.toUpperCase(); };
-      const chip = e => (e.status === 'rejected' ? `<span class="rv-chip rv-no">${X}Rejected</span>` : `<span class="rv-chip ${e.outcome === 'excused' ? 'rv-ok' : 'rv-late'}">${CHECK}${e.outcome === 'excused' ? 'Late excused' : 'Late confirmed'}</span>`);
-      const item = e => `<article class="rv-item"><header><span class="rv-date">${CAL}${esc(e.date)}</span><i class="rv-sep"></i><strong>${esc(e.reason)}</strong>${chip(e)}</header><p>${esc(e.explanation)}</p><p class="rv-decision">${PEOPLE}<span>HR decision: ${esc(e.note || '—')}</span>${e.status === 'approved' ? `<small>· ${e.outcome === 'excused' ? 'Late excused' : `Late confirmed, offset ${e.approvedOffset} min`}</small>` : ''}</p></article>`;
+      const auto = e => e.autoApproved && !e.hrReviewedAt;
+      const chip = e => (e.status === 'rejected' ? `<span class="rv-chip rv-no">${X}Rejected</span>` : `<span class="rv-chip ${e.outcome === 'excused' ? 'rv-ok' : 'rv-late'}">${CHECK}${e.outcome === 'excused' ? 'Late excused' : auto(e) ? 'Late confirmed · automatic' : 'Late confirmed'}</span>`);
+      const item = e => `<article class="rv-item"><header><span class="rv-date">${CAL}${esc(e.date)}</span><i class="rv-sep"></i><strong>${esc(e.reason)}</strong>${chip(e)}</header><p>${esc(e.explanation)}</p><p class="rv-decision">${PEOPLE}<span>${auto(e) ? `Accepted automatically: ${e.lateMinutes ?? e.approvedOffset} min late (time in ${esc(e.timeIn || '—')}, schedule ${esc(e.scheduledIn || '—')})` : `HR decision: ${esc(e.note || '—')}`}</span>${e.status === 'approved' ? `<small>· ${e.outcome === 'excused' ? 'Late excused' : `Late confirmed, offset ${e.approvedOffset} min${auto(e) ? ' for the record only; late still deducted from 15 min' : ''}`}</small>` : ''}${auto(e) ? `<button class="small" data-review-explanation="${esc(e.id)}">Change decision</button>` : ''}</p></article>`;
       const groups = [...reviewed.reduce((m, e) => m.set(e.employeeId, [...(m.get(e.employeeId) || []), e]), new Map())];
-      return `<section class="rv"><header class="rv-head"><span class="rv-head-ico">${svg('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 13l2 2 4-4"/>')}</span><div><h2>Reviewed</h2><p>Late arrival explanations HR has approved or rejected.</p></div><div class="rv-total"><span>${svg('<path d="m6 12.5 4 4 8-9"/>')}</span><div><strong>${reviewed.length}</strong><small>Total Reviewed</small></div></div></header>
+      return `<section class="rv"><header class="rv-head"><span class="rv-head-ico">${svg('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 13l2 2 4-4"/>')}</span><div><h2>Reviewed</h2><p>Late arrival explanations accepted automatically or decided by HR. HR can change an automatic decision.</p></div><div class="rv-total"><span>${svg('<path d="m6 12.5 4 4 8-9"/>')}</span><div><strong>${reviewed.length}</strong><small>Total Reviewed</small></div></div></header>
         ${groups.map(([id, list]) => `<section class="rv-emp"><div class="rv-who"><i>${esc(initials(name(id)))}</i><div><strong>${esc(name(id))}</strong><small>${esc(id)}</small></div></div>${list.map(item).join('')}</section>`).join('') || '<p class="rv-empty">Nothing to show yet.</p>'}</section>`;
     }
     return `<section class="panel nv-panel nv-i-clip nv-expl" data-expl-review><div class="panel-head"><div><h2>To review</h2><p class="legend">Explanations submitted by employees.</p></div><span class="badge pending">${byStatus('pending').length}</span></div>
@@ -770,11 +811,22 @@ export function createPortal(ctx) {
     if (button.dataset.wfeReview) { const d = waitingList[Number(button.dataset.wfeReview)]; if (d) reviewWaiting(d); return; }
     if (button.dataset.reviewExplanation) {
       const explanation = explanationList.find(e => e.id === button.dataset.reviewExplanation);
-      openDialog('Review attendance explanation', `<form id="explanation-review"><div class="dialog-body form-grid"><div class="full">${explanationCard(explanation, 'hr')}</div><div class="full expl-day" data-expl-day><span class="legend">Loading time in / out…</span></div><label class="field">Decision<select name="status" data-expl-decision><option value="approved">Late confirmed — explanation accepted, late time stands (less any offset)</option><option value="excused">Late excused — no lateness counted that day</option><option value="rejected">Reject</option><option value="returned">Send back to the employee with a comment</option></select></label>${field('approvedOffset', 'Approved offset (minutes)', 'number', explanation.requestedOffset, 'min="0" max="1440" required')}${field('note', 'Review reason', 'text', '', 'required minlength="3" maxlength="2000"')}</div><div class="dialog-foot"><button type="button" data-close>Cancel</button><button class="primary">Save decision</button></div></form>`, '');
+      // Dec 3, 2026 design: navy header, quoted explanation, icon tiles for the day, icon labels.
+      const thread = (explanation.comments || []).map(c => `<div class="expl-comment ${c.side}"><strong>${c.side === 'hr' ? 'HR' : 'Employee'}</strong> · <small>${esc(stamp(c.at))}</small><p>${esc(c.text)}</p></div>`).join('');
+      openDialog('Review Attendance Explanation', `<form id="explanation-review"><div class="dialog-body erv-body">
+        <div class="erv-top"><article class="erv-card"><header>${ERV_ICON.person}<span class="erv-what"><strong>${esc(explanation.date)}</strong><span class="erv-dot">•</span><strong>${esc(explanation.reason)}</strong></span><span class="erv-status">${ERV_ICON.clock}${explanation.autoApproved && !explanation.hrReviewedAt ? 'Accepted automatically · Late confirmed' : 'Waiting for HR review'}</span></header><blockquote class="erv-quote">${ERV_ICON.quote}<p>${esc(explanation.explanation)}</p></blockquote>${thread}</article>
+        <div class="expl-day" data-expl-day><span class="legend">Loading time in / out…</span></div></div>
+        <div class="erv-row"><label class="field erv-field"><span class="erv-label">${ERV_ICON.scale}Decision <b>*</b></span><span class="erv-select">${ERV_ICON.check}<select name="status" data-expl-decision><option value="approved">Late confirmed — explanation accepted, late time stands (less any offset)</option><option value="excused">Late excused — no lateness counted that day</option><option value="rejected">Reject</option><option value="returned">Send back to the employee with a comment</option></select></span></label>
+        <label class="field erv-field"><span class="erv-label">${ERV_ICON.minus}Approved offset (minutes)</span><input name="approvedOffset" type="number" value="${esc(explanation.autoApproved ? explanation.approvedOffset : (explanation.requestedOffset ?? 0))}" min="0" max="1440" required></label></div>
+        <label class="field erv-field erv-note"><span class="erv-label">${ERV_ICON.pen}<span data-note-label>Review reason</span> <b>*</b></span><textarea name="note" rows="3" required minlength="3" maxlength="2000" placeholder="Enter your review notes or remarks…"></textarea></label>
+        </div><div class="dialog-foot"><button type="button" data-close>${ERV_ICON.undo}Cancel</button><button class="primary">${ERV_ICON.tick}Save decision</button></div></form>`, '');
+      dialog.classList.add('erv-dialog');
+      dialog.querySelector('.dialog-head h2').insertAdjacentHTML('afterbegin', ERV_ICON.head);
+      dialog.querySelector('.dialog-head h2').insertAdjacentHTML('beforeend', '<small>Verify the employee’s explanation and make a decision.</small>');
       dialog.querySelector('form').onsubmit = async event => { event.preventDefault(); const values = Object.fromEntries(new FormData(event.target)); try { if (values.status === 'returned') await api(`/explanations/${explanation.id}/return`, { comment: values.note }); else await api(`/explanations/${explanation.id}/review`, { ...values, ...(values.status === 'excused' ? { status: 'approved', outcome: 'excused', approvedOffset: 0 } : { approvedOffset: Number(values.approvedOffset) }) }); dialog.close(); toast(values.status === 'returned' ? 'Sent back to the employee with your comment.' : 'Decision saved.'); await refresh(); render(); } catch (error) { toast(error.message); } };
       showExplanationDay(dialog.querySelector('[data-expl-day]'), explanation);
-      const decision = dialog.querySelector('[data-expl-decision]'), noteBox = dialog.querySelector('[name=note]'), offsetBox = dialog.querySelector('[name=approvedOffset]');
-      decision.onchange = () => { const back = decision.value === 'returned', noOffset = back || decision.value === 'excused' || decision.value === 'rejected'; offsetBox.closest('label').classList.toggle('hidden', noOffset); offsetBox.required = !noOffset; noteBox.closest('label').firstChild.textContent = back ? 'Comment to the employee' : 'Review reason'; };
+      const decision = dialog.querySelector('[data-expl-decision]'), offsetBox = dialog.querySelector('[name=approvedOffset]');
+      decision.onchange = () => { const back = decision.value === 'returned', noOffset = back || decision.value === 'excused' || decision.value === 'rejected'; offsetBox.closest('label').classList.toggle('hidden', noOffset); offsetBox.required = !noOffset; dialog.querySelector('[data-note-label]').textContent = back ? 'Comment to the employee' : 'Review reason'; };
     }
     if (button.dataset.correctClock) {
       const employeeId = button.dataset.correctClock, date = button.dataset.date;
