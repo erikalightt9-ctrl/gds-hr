@@ -40,3 +40,19 @@ test('a rest day worked 8 hours or more is 1 regular day at the daily rate (driv
     assert.equal(row.earnings.restOT || 0, 0);
   } finally { on.close(); off.close(); }
 });
+
+test('a holiday worked 8 hours or more is paid as the whole 12-hour day (drivers; Dec 3, 2026, HR)', () => {
+  const holiday = '2026-09-08', withHoliday = (fullDayHours, timeOut) => {
+    const store = fixture(fullDayHours, [[holiday, '08:00', timeOut]]), s = store.read();
+    s.holidays = [{ id: 'h', date: holiday, name: 'Test special day', kind: 'special', basis: 'Test' }]; store.write(s);
+    return store;
+  };
+  const short = withHoliday(8, '18:17'), full = withHoliday(null, '20:00'), plain = withHoliday(null, '18:17'), under = withHoliday(8, '15:00');
+  try {
+    const premium = store => preview(store, '2026-09-01', '2026-09-15', false, ['EMP-001']).rows[0].earnings.specialHoliday || 0;
+    assert.ok(premium(full) > 0);
+    assert.equal(premium(short), premium(full), '10.28 h worked = the same premium as the full 12 h');
+    assert.ok(premium(plain) < premium(full), 'without the setting only the hours worked get the premium');
+    assert.ok(premium(under) < premium(full), 'under 8 h: hours worked only');
+  } finally { [short, full, plain, under].forEach(s => s.close()); }
+});
