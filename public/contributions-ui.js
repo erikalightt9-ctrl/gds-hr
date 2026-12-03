@@ -2,7 +2,7 @@
 // (employee and employer shares), the remittance to the agencies and the employer share paid by GDS.
 // Employee government ID numbers are not shown here or in the downloads.
 // ratesPanel: the contribution rates, brackets and salary calculator (moved here from Rules & Rates).
-export function createContributionsPage({ api, esc, money, table, toast, shell, heading, today, ratesPanel, editContribution, employees, canAdd, canReopen = () => false, openDialog, dialog, context = () => null }) {
+export function createContributionsPage({ api, esc, money, table, toast, shell, heading, today, ratesPanel, editContribution, employees, canAdd, canReopen = () => false, rules = () => [], openDialog, dialog, context = () => null }) {
   // Per employee filters: Company (department) and employment status. The remittance and employer summaries stay for everyone.
   let fCompany = '', fStatus = '';
   const empOf = id => (employees() || []).find(e => e.id === id);
@@ -85,19 +85,43 @@ export function createContributionsPage({ api, esc, money, table, toast, shell, 
   }
   // Edit: every amount of the employee's row for the month shown (employee and employer shares included).
   // Blank = the computed amount. Payroll and payslips do not change; the cutoff-based basis editor stays one click away.
+  // The approved Rules & rates version in force at the end of the month (the tables payroll uses).
+  const ruleFor = month => { const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10); const list = (rules() || []).filter(r => r.effectiveDate <= end).sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate)); const filled = r => (r.contributions?.SSS || []).some(b => b.employerFixed || b.employerRate); return list.find(r => r.approvedBy && filled(r)) || list.find(filled) || list[0] || null; };
+  const peso2 = v => `₱${Number(v).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  // Dec 3, 2026 (HR): a typed employee share sets the employer share that goes with it. SSS: the bracket of the
+  // contribution table whose employee share is the typed amount (employer share + EC of that bracket); PhilHealth:
+  // equal shares. The employer box can still be changed by hand afterwards.
+  function erFollowsEe(form, month) {
+    const rule = ruleFor(month), note = form.querySelector('[data-cm-er-note]');
+    const say = text => { note.textContent = text; note.hidden = !text; };
+    form.elements.sssEE.addEventListener('input', () => {
+      const ee = Number(form.elements.sssEE.value);
+      if (form.elements.sssEE.value === '' || !Number.isFinite(ee)) return say('');
+      const b = (rule?.contributions?.SSS || []).find(x => !x.rate && Math.abs((x.fixed || 0) - ee) < 0.005);
+      if (!b) return say(`No SSS bracket has an employee share of ${peso2(ee)}. Type the employer share.`);
+      const er = (b.employerFixed || 0) + (b.ec || 0);
+      form.elements.sssER.value = er.toFixed(2);
+      say(`SSS bracket ${peso2(b.from)}${b.to === null ? ' and over' : ` – ${peso2(b.to)}`}: employer ${peso2(b.employerFixed || 0)} + EC ${peso2(b.ec || 0)} = ${peso2(er)}.`);
+    });
+    form.elements.phEE.addEventListener('input', () => {
+      const ee = Number(form.elements.phEE.value);
+      if (form.elements.phEE.value !== '' && Number.isFinite(ee)) form.elements.phER.value = ee.toFixed(2);
+    });
+  }
   function monthDialog(p, d, refresh) {
     if (!p) return;
     const box = (k, label) => `<label class="field">${label}<span class="share-input"><span class="peso">₱</span><input type="number" min="0" step="0.01" name="${k}" value="${(p[k] ?? 0).toFixed(2)}" data-computed="${p.computed?.[k] ?? p[k] ?? 0}"></span>${p.computed && k in p.computed ? `<small class="share-state manual">Typed · computed ${money(p.computed[k])}</small>` : ''}</label>`;
     openDialog(`${d.monthName} · ${p.name}`, `<form class="dialog-body form-grid" id="cm-form">
       <p class="full sub">Amounts for ${esc(d.monthName)} only, as remitted. Payroll and payslips are not changed. Clear a box to use the computed amount.</p>
-      <h3 class="full">SSS</h3>${box('sssBasis', 'Monthly compensation')}${box('sssEE', 'Employee share')}${box('sssER', 'Employer share (incl. EC)')}
-      <h3 class="full">PhilHealth</h3>${box('phBasis', 'Declared salary')}${box('phEE', 'Employee share')}${box('phER', 'Employer share')}
+      <h3 class="full">SSS</h3>${box('sssBasis', 'Monthly compensation')}${box('sssEE', 'Employee share')}${box('sssER', 'Employer share (incl. EC)')}<p class="full cm-er-note" data-cm-er-note hidden></p>
+      <h3 class="full">PhilHealth</h3>${box('phBasis', 'Declared salary')}${box('phEE', 'Employee share')}${box('phER', 'Employer share (follows the employee share)')}
       <h3 class="full">Pag-IBIG</h3>${box('piEE', 'Employee share')}${box('piER', 'Employer share')}
       <label class="field full">Reason (optional)<input name="reason" maxlength="500" value="${esc(p.edited?.reason || '')}"></label>
       <p class="full cb-saved" data-cm-msg hidden></p>
       <div class="full actions"><button class="primary">Save</button>${p.edited ? '<button type="button" data-cm-reset>Use computed amounts</button>' : ''}<button type="button" data-cm-basis>Change contribution basis from a cutoff…</button></div>
     </form>`, '<div class="dialog-foot"><button data-close>Close</button></div>');
     const form = dialog.querySelector('#cm-form');
+    erFollowsEe(form, d.month);
     const send = async values => {
       try { await api('/contributions/month-edit', { employeeId: p.employeeId, month: d.month, values, reason: form.reason.value }); dialog.close?.(); toast(`Saved ${p.name} for ${d.monthName}.`); refresh(); }
       catch (error) { toast(error.message); }
