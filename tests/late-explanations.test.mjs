@@ -74,7 +74,7 @@ test('time in 15+ minutes late asks for an explanation and notifies the administ
     assert.ok(store.db.prepare('SELECT message FROM notifications WHERE employee_id=?').all('EMP-001').some(r => /submit a written explanation/.test(r.message)));
     assert.deepEqual(dates(employeeDashboard(store, worker, late).explanationsDue), ['2026-09-01'], 'today, before the time out');
     submitExplanation(store, worker, explain('2026-09-01'));
-    assert.ok(admins().some(m => /submitted an attendance explanation for 2026-09-01/.test(m)));
+    assert.ok(admins().some(m => /attendance explanation for 2026-09-01 accepted automatically/.test(m)));
     assert.equal(explanationsDue(store).length, 0);
     assert.equal(todayAttendance(store, store.read().employees[0], late).lateLetter, undefined);
   } finally { store.close(); }
