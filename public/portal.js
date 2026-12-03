@@ -216,6 +216,18 @@ export function createPortal(ctx) {
     const body = attendanceView === 'requests' ? '<div data-my-requests><div class="loading">Loading your requests…</div></div>' : attendanceView === 'explanations' ? explanationContent(data) : attendanceView === 'documents' ? documentContent(data) : history(data);
     return `<nav class="portal-subtabs" aria-label="Attendance">${views.map(([id, label, icon]) => `<button data-attendance-view="${id}" class="${id === attendanceView ? 'active' : ''}" ${id === attendanceView ? 'aria-current="page"' : ''}><span aria-hidden="true">${icon}</span> ${label}</button>`).join('')}</nav><div id="attendance-${attendanceView}" class="attendance-section">${body}</div>`;
   }
+  // HR review: the time in / out of the explained day (same figures as the 201 attendance history).
+  async function showExplanationDay(box, e) {
+    if (!box) return;
+    try {
+      const days = await api(`/attendance-days?employeeId=${encodeURIComponent(e.employeeId)}&month=${e.date.slice(0, 7)}`);
+      const d = (days.days || days).find(x => x.date === e.date);
+      if (!d || (!d.timeIn && !d.timeOut)) { box.innerHTML = '<span class="legend">No time in / out on record for this day.</span>'; return; }
+      const sched = d.scheduled?.start ? `${d.scheduled.start}${d.scheduled.end ? `–${d.scheduled.end}` : ''}${d.scheduled.flexible ? ' (flexible)' : ''}` : '—';
+      const cell = (label, value, cls = '') => `<div class="expl-day-cell ${cls}"><small>${label}</small><strong>${esc(value)}</strong></div>`;
+      box.innerHTML = cell('Schedule', sched) + cell('Time in', d.timeIn || '—') + cell('Time out', d.timeOut ? `${d.timeOut}${d.endNextDay ? ' (+1 day)' : ''}` : 'Not yet logged') + cell('Late', d.late ? `${d.late} min` : '0', d.late ? 'late' : '') + cell('Hours worked', d.hoursWorked == null ? '—' : `${d.hoursWorked} h`);
+    } catch { box.innerHTML = '<span class="legend">Time in / out could not be loaded.</span>'; }
+  }
   // One explanation with its comments; the employee gets a reply box when HR sent it back.
   function explanationCard(e, view) {
     const STATUS = { pending: ['Waiting for HR review', 'pending'], returned: ['Sent back by HR · reply needed', 'rejected'], approved: [e.outcome === 'excused' ? 'Late excused' : 'Late confirmed', ''], rejected: ['Rejected', 'rejected'], waived: ['Waived · not required (Jan–Oct 2026)', 'neutral'] };
@@ -736,8 +748,9 @@ export function createPortal(ctx) {
     if (button.dataset.liveFilter) { liveFilter = button.dataset.liveFilter; render(); }
     if (button.dataset.reviewExplanation) {
       const explanation = explanationList.find(e => e.id === button.dataset.reviewExplanation);
-      openDialog('Review attendance explanation', `<form id="explanation-review"><div class="dialog-body form-grid"><div class="full">${explanationCard(explanation, 'hr')}</div><label class="field">Decision<select name="status" data-expl-decision><option value="approved">Late confirmed — explanation accepted, late time stands (less any offset)</option><option value="excused">Late excused — no lateness counted that day</option><option value="rejected">Reject</option><option value="returned">Send back to the employee with a comment</option></select></label>${field('approvedOffset', 'Approved offset (minutes)', 'number', explanation.requestedOffset, 'min="0" max="1440" required')}${field('note', 'Review reason', 'text', '', 'required minlength="3" maxlength="2000"')}</div><div class="dialog-foot"><button type="button" data-close>Cancel</button><button class="primary">Save decision</button></div></form>`, '');
+      openDialog('Review attendance explanation', `<form id="explanation-review"><div class="dialog-body form-grid"><div class="full">${explanationCard(explanation, 'hr')}</div><div class="full expl-day" data-expl-day><span class="legend">Loading time in / out…</span></div><label class="field">Decision<select name="status" data-expl-decision><option value="approved">Late confirmed — explanation accepted, late time stands (less any offset)</option><option value="excused">Late excused — no lateness counted that day</option><option value="rejected">Reject</option><option value="returned">Send back to the employee with a comment</option></select></label>${field('approvedOffset', 'Approved offset (minutes)', 'number', explanation.requestedOffset, 'min="0" max="1440" required')}${field('note', 'Review reason', 'text', '', 'required minlength="3" maxlength="2000"')}</div><div class="dialog-foot"><button type="button" data-close>Cancel</button><button class="primary">Save decision</button></div></form>`, '');
       dialog.querySelector('form').onsubmit = async event => { event.preventDefault(); const values = Object.fromEntries(new FormData(event.target)); try { if (values.status === 'returned') await api(`/explanations/${explanation.id}/return`, { comment: values.note }); else await api(`/explanations/${explanation.id}/review`, { ...values, ...(values.status === 'excused' ? { status: 'approved', outcome: 'excused', approvedOffset: 0 } : { approvedOffset: Number(values.approvedOffset) }) }); dialog.close(); toast(values.status === 'returned' ? 'Sent back to the employee with your comment.' : 'Decision saved.'); await refresh(); render(); } catch (error) { toast(error.message); } };
+      showExplanationDay(dialog.querySelector('[data-expl-day]'), explanation);
       const decision = dialog.querySelector('[data-expl-decision]'), noteBox = dialog.querySelector('[name=note]'), offsetBox = dialog.querySelector('[name=approvedOffset]');
       decision.onchange = () => { const back = decision.value === 'returned', noOffset = back || decision.value === 'excused' || decision.value === 'rejected'; offsetBox.closest('label').classList.toggle('hidden', noOffset); offsetBox.required = !noOffset; noteBox.closest('label').firstChild.textContent = back ? 'Comment to the employee' : 'Review reason'; };
     }
