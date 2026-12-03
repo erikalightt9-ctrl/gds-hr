@@ -5,6 +5,7 @@ import { calculatePayroll, ruleOn, contributionShares, activeContributionSetting
 import { permit } from './service.mjs';
 import { recordedMonth } from './contribution-history.mjs';
 import { applyMonthEdits } from './contribution-month.mjs';
+import { confirmedMonth, confirmationInfo, confirmMonth } from './contribution-confirm.mjs';
 
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
 const lastDay = month => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -28,9 +29,12 @@ function fromRecorded(rec) {
   const employer = { sss: sum('sssER'), ph: sum('phER'), pi: sum('piER') }; employer.total = r2(employer.sss + employer.ph + employer.pi);
   return { month: rec.month, draft: false, recorded: true, fee: rec.fee, people, employer, totals: { basis: sum('sssBasis'), sss: r2(sum('sssEE') + sum('sssER')), ph: r2(sum('phEE') + sum('phER')), pi: r2(sum('piEE') + sum('piER')), sssLoan: sum('sssLoan'), piLoan: sum('piLoan'), cashLoan: sum('cashLoan'), deductions: sum('deductions') } };
 }
-export function monthlyContributions(store, month) {
+// A confirmed month is served exactly as it was confirmed ({ live: true } gives the current figures).
+export function monthlyContributions(store, month, { live = false } = {}) {
   const rec = recordedMonth(store, month);
   if (rec) return fromRecorded(rec);
+  const conf = live ? null : confirmedMonth(store, month);
+  if (conf) return { ...conf.report, month, confirmed: true };
   const state = store.read(), cutoff = (state.rules[0]?.cutoff) || 'semi-monthly';
   const periods = cutoff === 'monthly' ? [[`${month}-01`, lastDay(month)]] : [[`${month}-01`, `${month}-15`], [`${month}-16`, lastDay(month)]];
   const byEmployee = new Map();
@@ -119,5 +123,7 @@ export function contributionOverview(store, actor, month, fee = 0) {
   permit(actor, ['admin', 'hr', 'payroll']);
   const chosen = /^\d{4}-(0[1-9]|1[0-2])$/.test(month || '') ? month : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()).slice(0, 7);
   const report = monthlyContributions(store, chosen);
-  return { ...report, monthName: MONTH_NAME(chosen), summary: remittanceSummary(report, fee) };
+  return { ...report, monthName: MONTH_NAME(chosen), summary: remittanceSummary(report, fee), confirmation: confirmationInfo(store, chosen) };
 }
+// Confirmed button on the Government Contributions page: keeps the month's live figures as they are now.
+export const confirmContributionMonth = (store, actor, input) => confirmMonth(store, actor, input, m => monthlyContributions(store, m, { live: true }));

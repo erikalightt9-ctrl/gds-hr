@@ -5579,3 +5579,17 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 .gc-tools .gc-period { font-size: 13px; color: #4a5a7d; }
 .gc-tools .gc-period b { color: #082d70; }
 .gc-title .gc-proc-note { margin-left: 8px; font-size: 12px; font-weight: 600; color: #6b7a99; text-transform: none; }
+
+/* Government Contributions: Confirmed button / confirmed banner under the table (Dec 3, 2026). */
+.gc-confirm-bar { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid #dce7fa; }
+.gc-confirm-bar.is-confirmed { justify-content: flex-start; background: #ecf9f1; color: #1d5a37; font-size: 13px; }
+.gc-confirm { background: #fff; color: #d62828; border: 2px solid #d62828; border-radius: 8px; padding: 8px 22px; font-weight: 800; letter-spacing: .04em; cursor: pointer; }
+.gc-confirm:hover { background: #d62828; color: #fff; }
+.gc-confirmed-pill { background: #1f9d55; color: #fff; border-radius: 8px; padding: 6px 14px; font-weight: 800; letter-spacing: .04em; }
+.gc-reopen { margin-left: auto; background: #fff; color: #082d70; border: 1px solid #b9c8e6; border-radius: 8px; padding: 6px 14px; font-weight: 700; cursor: pointer; }
+.gc-conf-hist { flex-basis: 100%; font-size: 12px; color: #4a5a7d; }
+.gc-confirm-bar:not(.is-confirmed) .gc-conf-hist { flex-basis: auto; margin-right: auto; }
+.gc-conf-warn { background: #fff6e0; border: 1px solid #f0d28a; color: #7a5200; border-radius: 8px; padding: 8px 10px; }
+/* Edit is a pencil-only icon button (Dec 3, 2026). */
+.gc-edit { width: 34px; height: 32px; justify-content: center; padding: 0 !important; }
+.gc-edit svg { width: 16px; height: 16px; }

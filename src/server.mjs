@@ -34,7 +34,8 @@ import { renderLeavePdf } from './leave-pdf.mjs';
 import { staffNames, fullNameOf } from './staff-names.mjs';
 import { messageContacts, unreadMessages, conversation, sendMessage, onChat } from './messages.mjs';
 import { thirteenthOverview, savePriorEarnings, saveThirteenthOverrides, computeFinalPay, finalPayRecord, finalPayOverview, setFinalPayRelease, approveFinalPay, addThirteenthYear } from './thirteenth.mjs';
-import { contributionOverview } from './contribution-report.mjs';
+import { contributionOverview, confirmContributionMonth } from './contribution-report.mjs';
+import { reopenMonth as reopenContributionMonth } from './contribution-confirm.mjs';
 import { officeNetworks, networkStatus, changeOfficeNetworks } from './office-network.mjs';
 import { addContributionEmployee } from './contribution-encode.mjs';
 import { saveMonthEdit } from './contribution-month.mjs';
@@ -417,6 +418,8 @@ export function createApp({ store, origin, setupToken, demo = false, mailer = nu
       if (allowancePay && req.method === 'POST') { send(200, recordAllowancePayment(store, auth.user, allowancePay[1], await readBody(req))); return; }
       const benefitProof = pathname.match(/^\/api\/benefits\/files\/([a-f0-9-]+)$/);
       if (benefitProof && req.method === 'GET') { const f = proofFile(store, auth.user, benefitProof[1]); res.writeHead(200, { 'Content-Type': f.mime, 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`, 'X-Content-Type-Options': 'nosniff' }); res.end(f.content); return; }
+      if (pathname === '/api/contributions/confirm' && req.method === 'POST') { send(200, confirmContributionMonth(store, auth.user, await readBody(req))); return; }
+      if (pathname === '/api/contributions/reopen' && req.method === 'POST') { send(200, reopenContributionMonth(store, auth.user, await readBody(req))); return; }
       if (pathname === '/api/contributions/month-edit' && req.method === 'POST') { send(200, saveMonthEdit(store, auth.user, await readBody(req))); return; }
       if (pathname === '/api/contributions/employees' && req.method === 'POST') { send(200, addContributionEmployee(store, auth.user, await readBody(req))); return; }
       if (pathname === '/api/contributions' && req.method === 'GET') { send(200, contributionOverview(store, auth.user, url.searchParams.get('month') || '', readSettings(store).company.egovFee ?? 15)); return; }

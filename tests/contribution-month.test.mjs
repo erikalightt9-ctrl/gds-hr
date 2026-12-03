@@ -43,3 +43,30 @@ test('month edit: any amount of one month (employer share included); blank boxes
     assert.deepEqual(store.audit().filter(a => a.kind === 'contributions').map(a => a.action).slice(0, 2), ['clear-contribution-month', 'edit-contribution-month']);
   } finally { store.close(); }
 });
+
+test('confirmed month: figures kept as confirmed, edits refused, only the System Administrator reopens (reason), audited', async () => {
+  const { confirmContributionMonth } = await import('../src/contribution-report.mjs');
+  const { reopenMonth, confirmationInfo } = await import('../src/contribution-confirm.mjs');
+  const store = fixture();
+  try {
+    addContributionEmployee(store, admin, { lastName: 'Cheng', firstName: 'Demry', employeeNumber: 'CEO-1', monthlySalary: 22000, startMonth: '2026-09' });
+    const live = monthlyContributions(store, '2026-10');
+    assert.throws(() => confirmContributionMonth(store, { username: 'p', role: 'payroll' }, { month: '2026-10' }), /permission/i);
+    const info = confirmContributionMonth(store, admin, { month: '2026-10' });
+    assert.ok(info.confirmed.at);
+    assert.throws(() => confirmContributionMonth(store, admin, { month: '2026-10' }), /already confirmed/);
+    assert.throws(() => saveMonthEdit(store, admin, { employeeId: 'CEO-1', month: '2026-10', values: { sssER: 0 } }), /confirmed/);
+    // A later payroll change does not move the confirmed month.
+    const s = store.read(); s.employees = s.employees.map(e => (e.id === 'CEO-1' ? { ...e, monthlySalary: 40000 } : e)); store.write(s);
+    const kept = monthlyContributions(store, '2026-10');
+    assert.equal(kept.confirmed, true); assert.deepEqual(kept.totals, live.totals);
+    assert.throws(() => reopenMonth(store, { username: 'h', role: 'hr' }, { month: '2026-10', reason: 'Wrong figures' }), /permission/i);
+    assert.throws(() => reopenMonth(store, admin, { month: '2026-10', reason: '' }));
+    reopenMonth(store, admin, { month: '2026-10', reason: 'Wrong figures' });
+    assert.notEqual(monthlyContributions(store, '2026-10').confirmed, true);
+    const after = confirmationInfo(store, '2026-10');
+    assert.equal(after.confirmed, null); assert.equal(after.history.length, 1); assert.equal(after.history[0].reason, 'Wrong figures');
+    const actions = store.db.prepare("SELECT action FROM audit WHERE kind='contributions' ORDER BY rowid").all().map(r => r.action);
+    assert.ok(actions.includes('confirm-contribution-month') && actions.includes('reopen-contribution-month'));
+  } finally { store.close(); }
+});
