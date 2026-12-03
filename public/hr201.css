@@ -5600,3 +5600,9 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 .ota-rem-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; text-align: left; }
 .ota-table td.ota-state { white-space: normal !important; max-width: 220px; }
 .ota-table td.ota-state small, .ota-table td.ota-state .ota-flag { display: block; white-space: normal; overflow-wrap: anywhere; }
+
+/* Overtime applications: Generate (reload the list) beside the Status filter (Dec 3, 2026). */
+.ota-tools .ota-generate { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px !important; border-radius: 22px !important; border: 0 !important; background: #d62828 !important; color: #fff !important; font-weight: 700; font-size: 14px; cursor: pointer; box-shadow: 0 6px 14px rgba(214, 40, 40, .25); }
+.ota-tools .ota-generate:hover { background: #b51f1f !important; }
+.ota-tools .ota-generate:disabled { opacity: .6; cursor: wait; }
+.ota-tools .ota-generate svg { width: 18px; height: 18px; }
