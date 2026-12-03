@@ -5318,3 +5318,6 @@ dialog.erv-dialog[open] { display: flex; flex-direction: column; max-height: cal
 .pcs-steps { margin-top: 10px; } .pcs-steps > summary { cursor: pointer; font-weight: 700; color: #1555b8; padding: 6px 0; }
 .pcd-source .pcs.table-wrap { max-height: none; } .pcd-source .pcs td { white-space: normal !important; } .pcd-source .pcs td.num, .pcd-source .pcs td.pcs-item { white-space: nowrap !important; }
 .pcs tr.pcs-band > td.num { text-align: right !important; }
+/* Computation window: action buttons in one row (listings removed Dec 3, 2026) */
+.computation-tools .pcd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pcd-grid > .pcd-source { grid-column: 1 / -1; }
