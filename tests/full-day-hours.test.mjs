@@ -29,15 +29,14 @@ test('with "whole day after 8 h", 8 hours worked or more is a whole day: no unde
   } finally { on.close(); off.close(); }
 });
 
-test('a rest day worked 8 hours or more is 1 regular day at the daily rate (drivers)', () => {
+test('a rest day worked by a driver is paid per hour at the rest-day rate (130%), like everyone (Dec 3, 2026, HR)', () => {
   const sunday = '2026-09-06', on = fixture(8, [[sunday, '06:44', '18:16']]), off = fixture(null, [[sunday, '06:44', '18:16']]);
   try {
     const row = preview(on, '2026-09-01', '2026-09-15', false, ['EMP-001']).rows[0], plain = preview(off, '2026-09-01', '2026-09-15', false, ['EMP-001']).rows[0];
+    assert.ok(row.earnings.restDay > 0);
+    assert.equal(row.earnings.restDay, plain.earnings.restDay, 'same rest-day pay with or without "whole day after N hours"');
     const line = row.trace.find(t => t.date === sunday && t.component === 'restDay');
-    assert.match(line.formula, /1 regular day/);
-    assert.ok(Math.abs(row.earnings.restDay - line.amount) < 0.01, 'only the one day is paid for the rest day');
-    assert.ok(plain.earnings.restDay > row.earnings.restDay, 'without the setting the rest-day premium on the hours applies');
-    assert.equal(row.earnings.restOT || 0, 0);
+    assert.match(line.formula, /1.3/, 'hours x hourly x 1.3');
   } finally { on.close(); off.close(); }
 });
 
