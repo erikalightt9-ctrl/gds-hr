@@ -5621,3 +5621,12 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 .gc-tools .gc-generate { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 20px; border-radius: 12px; border: 0; background: #082d70; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; box-shadow: 0 6px 14px rgba(8, 45, 112, .22); }
 .gc-tools .gc-generate:hover { background: #1555b8; }
 .gc-tools .gc-generate svg { width: 18px; height: 18px; }
+
+/* Memo recipients as tick boxes (Dec 3, 2026, HR: Ctrl-click lists were hard to use) */
+.memo-picks { max-height: 220px; overflow-y: auto; border: 1px solid #DCE7FA; border-radius: 10px; padding: 6px; background: #fff; display: grid; gap: 2px; margin-top: 6px; }
+.memo-pick { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-weight: 500; }
+.memo-pick:hover { background: #F3F7FF; }
+.memo-pick:has(input:checked) { background: #E8F0FF; }
+.memo-pick input { width: 16px; height: 16px; margin: 0; flex: none; }
+.memo-pick[hidden] { display: none; }
+[data-pick] input[data-pick-search] { margin-top: 6px; }
