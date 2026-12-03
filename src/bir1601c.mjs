@@ -9,6 +9,7 @@ import { AppError, permit } from './service.mjs';
 import { calculatePayroll } from './engine.mjs';
 import { localToday } from './profiles.mjs';
 import { readSettings } from './hr201.mjs';
+import { cutoffRows } from './cutoff-rows.mjs';
 
 export const VIEW_ROLES = ['admin', 'hr', 'payroll', 'viewer'];
 export const EDIT_ROLES = ['admin', 'hr', 'payroll'];
@@ -36,17 +37,24 @@ function payrollRows(state, month) {
   const cutoff = state.rules[0]?.cutoff || 'semi-monthly', end = lastDay(month);
   const periods = cutoff === 'monthly' ? [[`${month}-01`, end]] : [[`${month}-01`, `${month}-15`], [`${month}-16`, end]];
   let draft = false;
+  const draftOf = (start, stop) => {
+    const key = `${start}|${stop}|${localToday()}|${createHash('sha1').update(JSON.stringify(state)).digest('hex')}`;
+    if (!DRAFT_CACHE.has(key)) { if (DRAFT_CACHE.size > 60) DRAFT_CACHE.clear(); try { DRAFT_CACHE.set(key, calculatePayroll({ ...state, asOf: localToday() }, start, stop).rows); } catch { DRAFT_CACHE.set(key, []); } }
+    return DRAFT_CACHE.get(key);
+  };
   const rows = periods.flatMap(([start, stop]) => {
-    const posted = state.runs.find(r => r.status === 'posted' && r.start === start && r.end === stop);
-    if (posted) return posted.rows;
+    if (state.runs.some(r => r.status === 'posted' && r.start === start && r.end === stop)) {
+      // Every posted run of the cutoff; employees not posted yet (held for review) come from the draft.
+      const part = cutoffRows(state, start, stop, () => draftOf(start, stop));
+      if (part.draft) draft = true;
+      return part.rows;
+    }
     // Nothing recorded for the cutoff (before the system was used, or not reached yet): no draft to compute.
     if (!state.attendance.some(x => x.date >= start && x.date <= stop) && !state.runs.some(r => r.status === 'posted' && r.start <= stop && r.end >= start)) return [];
     draft = true;
     // Draft payroll of a cutoff is cached until any record it reads changes (hash of the data) or the day changes (the year view
     // computes up to 24 cutoffs).
-    const key = `${start}|${stop}|${localToday()}|${createHash('sha1').update(JSON.stringify(state)).digest('hex')}`;
-    if (!DRAFT_CACHE.has(key)) { if (DRAFT_CACHE.size > 60) DRAFT_CACHE.clear(); try { DRAFT_CACHE.set(key, calculatePayroll({ ...state, asOf: localToday() }, start, stop).rows); } catch { DRAFT_CACHE.set(key, []); } }
-    return DRAFT_CACHE.get(key);
+    return draftOf(start, stop);
   });
   return { rows, draft };
 }
