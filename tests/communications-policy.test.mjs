@@ -68,10 +68,10 @@ test('memos: one daily reminder per day until acknowledged; overdue flagged; pap
   } finally { store.close(); }
 });
 
-test('memos: disciplinary documents cannot be issued as memos; the official PDF of an issued version is kept unchanged', () => {
+test('memos: Notice to Explain can be saved as a memo; the official PDF of an issued version is kept unchanged', () => {
   const store = fixture();
   try {
-    assert.throws(() => saveMemoDraft(store, hr, null, { title: 'Notice to explain tardiness', category: 'Notice to Explain / Disciplinary', issueDate: localToday(), body: 'Text', recipients: { mode: 'all' } }), /Due Process & Discipline/);
+    assert.equal(saveMemoDraft(store, hr, null, { title: 'Notice to explain tardiness', category: 'Notice to Explain', issueDate: localToday(), body: 'Text', recipients: { mode: 'all' } }).draft.category, 'Notice to Explain');
     const memo = memoFor(store, localToday()), first = memoPdf(store, hr, memo.id).body;
     store.db.prepare("UPDATE memos SET data=json_set(data, '$.versions[0].title', 'Changed later') WHERE id=?").run(memo.id);
     assert.equal(Buffer.compare(Buffer.from(memoPdf(store, hr, memo.id).body), Buffer.from(first)), 0, 'the exact published PDF is what is opened later');

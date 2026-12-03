@@ -7,7 +7,7 @@ import { Store } from '../src/store.mjs';
 import { createEmployee, updateEmployee, directory, dashboard, employeeForm, archiveEmployee, readSettings, saveSettings, leaveCredits, saveLeaveCredits } from '../src/hr201.mjs';
 import { upload201, reviewDocument, employeeChecklist, documentSummary, document201Content, setNotApplicable } from '../src/documents201.mjs';
 import { recordView } from '../src/memo-tracking.mjs';
-import { saveMemoDraft, publishMemo, myMemos, acknowledgeMemo, memoSummary, startRevision, listMemos } from '../src/memos.mjs';
+import { saveMemoDraft, submitMemo, memosForApproval, publishMemo, myMemos, acknowledgeMemo, memoSummary, startRevision, listMemos } from '../src/memos.mjs';
 import { saveTraining, assignParticipants, updateParticipant, trainingsForEmployee, participationRows } from '../src/trainings.mjs';
 import { saveMySheet, reviewSheet, listSheets } from '../src/datasheets.mjs';
 import { completeState } from './helpers.mjs';
@@ -21,6 +21,7 @@ const form = (first, last, extra = {}) => ({
   emergency: { name: 'Demo Contact', relationship: 'Sibling', contact: '09170000001' },
   employment: { dateHired: '2026-09-01', department: 'Operations', position: 'Analyst', classification: 'Probationary', ...extra.employment },
 });
+const localTodayDemo = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 function fresh() { const store = new Store(':memory:'); const s = completeState(); s.employees = []; store.write(s); return store; }
 
 test('HR adds an employee with an automatic number; it persists after reopening; duplicates are flagged', () => {
@@ -136,6 +137,30 @@ test('an employee data sheet updates the same record only after HR approval', ()
   } finally { store.close(); }
 });
 
+test('memos: the HR Maker prepares a Notice to Explain, submits it, the administrator approves and it reaches the employee at once', () => {
+  const store = fresh();
+  try {
+    const a = createEmployee(store, hr, form('Ana', 'Demo')).created.id;
+    const maker = { username: 'maker.demo', role: 'maker' }, ana = { role: 'employee', username: 'ana', employeeId: a };
+    const memo = saveMemoDraft(store, maker, null, { title: 'Demo notice', category: 'Notice to Explain', issueDate: localTodayDemo(), body: 'Fictional notice text.', recipients: { mode: 'employees', employees: [a] }, ackRequired: true });
+    assert.throws(() => publishMemo(store, maker, memo.id), /permission/i, 'the maker cannot issue');
+    submitMemo(store, maker, memo.id);
+    assert.throws(() => submitMemo(store, maker, memo.id), /already waiting/);
+    assert.equal(memosForApproval(store).length, 1);
+    assert.equal(listMemos(store, admin).find(m => m.id === memo.id).awaitingApproval, true);
+    assert.equal(myMemos(store, ana).length, 0, 'not delivered before approval');
+    const issued = publishMemo(store, admin, memo.id);
+    assert.equal(issued.versions[0].approvedBy, 'admin'); assert.equal(issued.versions[0].preparedBy, 'maker.demo');
+    assert.equal(issued.submitted, null); assert.equal(memosForApproval(store).length, 0);
+    assert.equal(myMemos(store, ana).length, 1, 'approved = sent to the recipient');
+    // Editing a submitted draft withdraws the submission.
+    const second = saveMemoDraft(store, maker, null, { title: 'Second demo', category: 'Notice to Explain', issueDate: localTodayDemo(), body: 'Text.', recipients: { mode: 'employees', employees: [a] } });
+    submitMemo(store, maker, second.id);
+    saveMemoDraft(store, maker, second.id, { title: 'Second demo, changed', category: 'Notice to Explain', issueDate: localTodayDemo(), body: 'Text.', recipients: { mode: 'employees', employees: [a] } });
+    assert.equal(memosForApproval(store).length, 0);
+  } finally { store.close(); }
+});
+
 test('memos reach only their recipients and an acknowledgement clears the pending count', () => {
   const store = fresh();
   try {
@@ -160,6 +185,14 @@ test('memos reach only their recipients and an acknowledgement clears the pendin
     publishMemo(store, { username: 'admin2', role: 'admin' }, memo.id, { changeNote: 'Clarified section 2' });
     assert.equal(memoSummary(store, hr).pending, 1, 'a revision needs its own acknowledgement');
     assert.equal(listMemos(store, hr)[0].version, 2);
+    // The System Administrator may issue their own revision with a written reason (no second approver available).
+    const sysadmin = { username: 'admin2', role: 'admin' };
+    startRevision(store, sysadmin, memo.id);
+    assert.throws(() => publishMemo(store, sysadmin, memo.id, { changeNote: 'Typo fixed' }), /reason for issuing it without a second approver/);
+    assert.throws(() => publishMemo(store, sysadmin, memo.id, { changeNote: 'Typo fixed', selfApproveReason: 'short' }), /second approver/);
+    const issued = publishMemo(store, sysadmin, memo.id, { changeNote: 'Typo fixed', selfApproveReason: 'Only administrator login available' });
+    assert.equal(issued.versions.at(-1).selfApproved.reason, 'Only administrator login available');
+    assert.throws(() => { startRevision(store, hr, memo.id); publishMemo(store, hr, memo.id, { changeNote: 'Again', selfApproveReason: 'HR manager alone today' }); }, /Another HR Manager/, 'only the System Administrator may issue their own memo');
   } finally { store.close(); }
 });
 
