@@ -127,7 +127,7 @@ test('employee HTTP isolation, uploads, SSE delivery, approvals and password rec
   assert.equal((await call('/api/live', null, a)).status, 200);
   const stream = await call('/api/events', null, a), reader = stream.body.getReader();
   assert.match(new TextDecoder().decode((await reader.read()).value), /event: ready/);
-  const response = await call('/api/me/leaves', { typeId: 'vacation', startDate: '2026-10-01', endDate: '2026-10-01', reason: 'Personal appointment', documentId: '' }, e);
+  const response = await call('/api/me/leaves', { typeId: 'sil', startDate: '2026-10-01', endDate: '2026-10-01', reason: 'Personal appointment', documentId: '' }, e);
   assert.equal(response.status, 201); const leave = await response.json();
   assert.match(new TextDecoder().decode((await reader.read()).value), /event: change/); await reader.cancel();
   assert.equal((await call('/api/me/leaves', { ...leave, employeeId: 'OTHER' }, e)).status, 400);
@@ -166,7 +166,7 @@ test('geofence accounts for uncertainty and does not promise precise GPS', () =>
 test('employees submit and cancel only their own pending leaves and explanations require HR review', () => {
   const store = fixture();
   try {
-    const leave = applyLeave(store, worker, { typeId: 'vacation', startDate: '2026-09-21', endDate: '2026-09-21', reason: 'Appointment', documentId: '' });
+    const leave = applyLeave(store, worker, { typeId: 'sil', startDate: '2026-09-21', endDate: '2026-09-21', reason: 'Appointment', documentId: '' });
     assert.equal(leave.status, 'pending'); assert.equal(leave.employeeId, worker.employeeId);
     assert.throws(() => cancelLeave(store, { ...worker, employeeId: 'other' }, leave.id));
     cancelLeave(store, worker, leave.id); assert.equal(store.read().leaves[0].status, 'cancelled');
