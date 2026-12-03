@@ -5197,3 +5197,6 @@ dialog.dpp-dialog { width: min(820px, 96vw); max-width: 820px; }
 .expl-day-cell small { display: block; color: #7a6a55; font-size: 12px; }
 .expl-day-cell strong { font-size: 16px; }
 .expl-day-cell.late strong { color: #b3261e; }
+
+/* Late explanation before time out (Dec 3, 2026) */
+#late-explain .form-error { color: #b3261e; font-weight: 600; margin: 4px 0 0; }

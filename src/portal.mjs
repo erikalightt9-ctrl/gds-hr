@@ -126,6 +126,14 @@ export function overtimeReasonNeeded(store, state, employee, workplace, workDate
     && store.db.prepare("SELECT data FROM overtime_requests WHERE employee_id=? AND date=?").all(employee.id, workDate).some(r => ['pending', 'approved'].includes(JSON.parse(r.data).status));
   return filed ? null : { end: s.end, message: `${OT_REASON_PREFIX} your time out at ${ampm(time)} is more than 1 hour after your scheduled time out (${ampm(s.end)}). Say what the overtime work was for.` };
 }
+// Explain before time out (Dec 3, 2026, HR): from EXPLAIN_BEFORE_OUT_FROM, a late time in that needs an explanation
+// (15+ minutes after the day's scheduled start) must be explained before the employee can time out. The message
+// carries the date ([YYYY-MM-DD]) so the phone can open the explanation form for it. Earlier dates are not blocking.
+export const LATE_EXPLAIN_PREFIX = 'Late explanation:', EXPLAIN_BEFORE_OUT_FROM = '2026-12-03';
+export function lateExplanationOwed(store, state, employeeId) {
+  const owed = explanationsDue(store, state, { employeeId }).filter(d => d.date >= EXPLAIN_BEFORE_OUT_FROM).sort((a, b) => a.date.localeCompare(b.date))[0];
+  return owed ? { ...owed, message: `${LATE_EXPLAIN_PREFIX} [${owed.date}] your time in at ${ampm(owed.timeIn)} on ${owed.date} was ${owed.lateMinutes} minutes after your schedule (${ampm(owed.scheduledIn)}). Send your explanation first, then time out.` } : null;
+}
 export function punch(store, actor, input, now = new Date(), { ip = '', userAgent = '' } = {}) {
   const employee = ownEmployee(store, actor), value = clockSchema.parse(input);
   if (remittanceOnlyIds(store).has(employee.id)) throw new AppError('This account does not use time in / out.');
@@ -173,6 +181,8 @@ export function punch(store, actor, input, now = new Date(), { ip = '', userAgen
     const workDate = clockIn?.workDate || day;
     const flexReason = flexibleReasonNeeded(employee, workplace, workDate, value.kind, local(now).slice(11, 16));
     if (flexReason && value.mode !== 'outside' && value.reason.length < 5) throw new AppError(`${FLEX_REASON_PREFIX} ${flexReason}. Give the reason (for example the event and its call time).`);
+    const lateOwed = value.kind === 'out' ? lateExplanationOwed(store, state, employee.id) : null;
+    if (lateOwed) throw new AppError(lateOwed.message, 409);
     const otNeed = value.kind === 'out' ? overtimeReasonNeeded(store, state, employee, workplace, workDate, day, local(now).slice(11, 16)) : null;
     if (otNeed && value.overtimeReason.length < 5) throw new AppError(otNeed.message);
     if (otNeed) overtimeFiling = { date: workDate, startTime: otNeed.end, endTime: local(now).slice(11, 16), reason: value.overtimeReason };
