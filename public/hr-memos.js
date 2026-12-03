@@ -207,7 +207,13 @@ export function createMemos(ctx) {
             const changeNote = memo.version ? window.prompt('What changed in this version? (shown to recipients)') : '';
             if (memo.version && !changeNote) return;
             if (!memo.version && !window.confirm('Issue this memo now? Recipients will see it and the issued text cannot be edited afterwards.')) return;
-            await api(`/hr/memos/${id}/publish`, { changeNote: changeNote || '' }); toast('Memo issued to its recipients.'); await render(id);
+            const body = { changeNote: changeNote || '' };
+            if (memo.mine && memo.selfIssue) {
+              const reason = window.prompt('You prepared this memo and no second approver is issuing it. Reason for issuing it yourself (10 characters or more; kept in the audit trail):');
+              if (reason === null) return;
+              body.selfApproveReason = reason;
+            }
+            await api(`/hr/memos/${id}/publish`, body); toast('Memo issued to its recipients.'); await render(id);
           }
           if (act === 'remind') { const r = await api(`/hr/memos/${id}/remind`, {}); toast(`Reminder sent to ${r.reminded} employee${r.reminded === 1 ? '' : 's'}.`); await render(id); }
           if (act === 'archive' && window.confirm('Archive this memo? It stays on record and recipients can still read it.')) { await api(`/hr/memos/${id}/archive`, {}); toast('Memo archived.'); dialog.close(); await render(); }

@@ -54,25 +54,28 @@ export function saveMemoDraft(store, actor, id, input) {
 // Publishing (first issue or revision) snapshots the content and assigns this version to its recipients.
 export function publishMemo(store, actor, id, input = {}) {
   permit(actor, HR_MANAGERS);
-  const { changeNote } = z.object({ changeNote: z.string().trim().max(500).default('') }).strict().parse(input);
+  const { changeNote, selfApproveReason } = z.object({ changeNote: z.string().trim().max(500).default(''), selfApproveReason: z.string().trim().max(500).default('') }).strict().parse(input);
   return store.transaction(() => {
     const memo = read(store, id);
     if (memo.status === 'archived') throw new AppError('Archived memos cannot be issued.');
     if (!memo.draft) throw new AppError('Prepare the memo text first.');
     if (memo.version > 0 && changeNote.length < 3) throw new AppError('Describe what changed in this revised version.');
     // Approval step: the person who prepared (last saved) the text cannot issue it; a second HR Manager / Admin does.
-    if (memo.updatedBy && memo.updatedBy === actor.username) throw new AppError(`You prepared this ${memo.version ? 'revision' : 'memo'}. Another HR Manager or Administrator must review and approve it before it is issued.`);
+    // Dec 3, 2026 (HR): the System Administrator may issue their own memo when no second approver is available, with a
+    // written reason (10+ characters) kept on the issued version and in the audit trail. Everyone else still needs a second person.
+    const ownWork = !!memo.updatedBy && memo.updatedBy === actor.username;
+    if (ownWork && !(actor.role === 'admin' && selfApproveReason.length >= 10)) throw new AppError(actor.role === 'admin' ? `You prepared this ${memo.version ? 'revision' : 'memo'}. Give the reason for issuing it without a second approver (10 characters or more), or ask another HR Manager or Administrator to issue it.` : `You prepared this ${memo.version ? 'revision' : 'memo'}. Another HR Manager or Administrator must review and approve it before it is issued.`, 409);
     const content = memoSchema.parse(memo.draft), version = memo.version + 1, ids = recipientIds(store, content.recipients);
     if (!ids.length) throw new AppError('No active employees match the chosen recipients.');
     const now = new Date().toISOString();
-    const issued = { ...content, approvedBy: actor.username, approvedAt: now, preparedBy: memo.updatedBy || memo.createdBy, reference: content.reference || memo.versions[0]?.reference || nextReference(store, content.issueDate), version, publishedAt: now, publishedBy: actor.username, changeNote, attachments: memo.attachments.filter(a => !a.version || a.version === version).map(a => ({ ...a, version })) };
+    const issued = { ...content, approvedBy: actor.username, approvedAt: now, preparedBy: memo.updatedBy || memo.createdBy, reference: content.reference || memo.versions[0]?.reference || nextReference(store, content.issueDate), version, publishedAt: now, publishedBy: actor.username, changeNote, ...(ownWork ? { selfApproved: { reason: selfApproveReason } } : {}), attachments: memo.attachments.filter(a => !a.version || a.version === version).map(a => ({ ...a, version })) };
     const insert = store.db.prepare('INSERT OR IGNORE INTO memo_assignments(memo_id,version,employee_id,assigned_at,acknowledged_at,ack_user) VALUES(?,?,?,?,NULL,NULL)');
     for (const employeeId of ids) insert.run(id, version, employeeId, now);
     for (const a of issued.attachments) store.db.prepare('UPDATE memo_attachments SET version=? WHERE id=? AND version IS NULL').run(version, a.id);
     const updated = { ...memo, status: 'published', version, versions: [...memo.versions, issued], draft: null, attachments: memo.attachments.map(a => ({ ...a, version: a.version || version })) };
     write(store, updated);
     for (const employeeId of ids) store.notify(employeeId, `New memo${version > 1 ? ' (revised)' : ''}: ${issued.title}${issued.ackRequired ? ' — please read and acknowledge receipt.' : ''}`);
-    store.log(actor, version > 1 ? 'revise' : 'publish', 'memos', id, null, { version, title: issued.title, recipients: ids.length });
+    store.log(actor, version > 1 ? 'revise' : 'publish', 'memos', id, null, { version, title: issued.title, recipients: ids.length, ...(ownWork ? { selfApproved: selfApproveReason } : {}) });
     return updated;
   });
 }
@@ -184,7 +187,7 @@ export function memoDetail(store, actor, id) {
   const names = new Map(store.read().employees.map(e => [e.id, { name: e.name, department: e.department }]));
   const state = store.read(), today = localToday();
   const versions = memo.versions.map(v => ({ ...v, assignments: versionRecipients(store, state, memo, v, team, today).map(r => ({ ...r, ...names.get(r.employeeId) })) }));
-  return { ...memo, versions, canEdit: HR_TEAM.includes(actor.role), canPublish: HR_MANAGERS.includes(actor.role), canRecordPaper: HR_MANAGERS.includes(actor.role), ackWording: ACK_WORDING, statusLabels: STATUS_LABELS };
+  return { ...memo, versions, canEdit: HR_TEAM.includes(actor.role), canPublish: HR_MANAGERS.includes(actor.role), mine: !!memo.updatedBy && memo.updatedBy === actor.username, selfIssue: actor.role === 'admin', canRecordPaper: HR_MANAGERS.includes(actor.role), ackWording: ACK_WORDING, statusLabels: STATUS_LABELS };
 }
 // Employee view: memos assigned to them (each issued version they received).
 export function myMemos(store, actor) {

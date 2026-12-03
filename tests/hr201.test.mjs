@@ -160,6 +160,14 @@ test('memos reach only their recipients and an acknowledgement clears the pendin
     publishMemo(store, { username: 'admin2', role: 'admin' }, memo.id, { changeNote: 'Clarified section 2' });
     assert.equal(memoSummary(store, hr).pending, 1, 'a revision needs its own acknowledgement');
     assert.equal(listMemos(store, hr)[0].version, 2);
+    // The System Administrator may issue their own revision with a written reason (no second approver available).
+    const sysadmin = { username: 'admin2', role: 'admin' };
+    startRevision(store, sysadmin, memo.id);
+    assert.throws(() => publishMemo(store, sysadmin, memo.id, { changeNote: 'Typo fixed' }), /reason for issuing it without a second approver/);
+    assert.throws(() => publishMemo(store, sysadmin, memo.id, { changeNote: 'Typo fixed', selfApproveReason: 'short' }), /second approver/);
+    const issued = publishMemo(store, sysadmin, memo.id, { changeNote: 'Typo fixed', selfApproveReason: 'Only administrator login available' });
+    assert.equal(issued.versions.at(-1).selfApproved.reason, 'Only administrator login available');
+    assert.throws(() => { startRevision(store, hr, memo.id); publishMemo(store, hr, memo.id, { changeNote: 'Again', selfApproveReason: 'HR manager alone today' }); }, /Another HR Manager/, 'only the System Administrator may issue their own memo');
   } finally { store.close(); }
 });
 
