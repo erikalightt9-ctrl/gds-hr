@@ -52,7 +52,7 @@ export function createOvertimeUi({ api, esc, toast, openDialog, dialog, badge, c
       ${slice.map((o, i) => `<tr><td class="crx-n">${from + i + 1}</td><td><span class="crx-emp"><i>${esc(initials(o.name))}</i><span><strong>${esc(o.name)}</strong><small>${esc(o.employeeId)}</small></span></span></td>
         <td class="ota-when"><span>${I.cal}${esc(fmtDay(o.date))}</span><span>${I.clock}${esc(period(o))}${o.breakMinutes ? ` · ${o.breakMinutes} min break` : ''}</span></td>
         <td class="ota-hours"><strong>${o.status === 'approved' ? `${o.approvedHours} of ${o.hours} h` : `${o.hours} h`}</strong><small>worked ${o.workedInPeriod ?? 0} h in period</small></td>
-        <td class="ota-rem">${esc(o.reason || '—')}</td>
+        <td class="ota-rem"><span class="ota-rem-text" title="${esc(o.reason || '')}">${esc(o.reason || '—')}</span></td>
         <td class="ota-state">${statusBadge(o)}${flag(o)}${o.locked ? '<small>Payroll posted</small>' : ''}</td>
         <td class="crx-act"><button class="crx-view" data-ot-review="${esc(o.id)}">${I.eye}View</button><details class="crx-more"><summary aria-label="More actions">${I.dots}</summary><div><button data-ot-review="${esc(o.id)}">${canDecide() && !o.locked && o.status !== 'cancelled' ? 'Review and decide' : 'View details'}</button></div></details></td></tr>`).join('') || '<tr><td colspan="7" class="empty">Nothing to show yet.</td></tr>'}
       </tbody></table></div>

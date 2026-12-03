@@ -5593,3 +5593,10 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 /* Edit is a pencil-only icon button (Dec 3, 2026). */
 .gc-edit { width: 34px; height: 32px; justify-content: center; padding: 0 !important; }
 .gc-edit svg { width: 16px; height: 16px; }
+
+/* Overtime applications: long remarks stay inside their column (two lines, full text on hover) (Dec 3, 2026). */
+.ota-table { table-layout: auto; }
+.ota-table td.ota-rem { width: 30%; max-width: 360px; min-width: 200px; white-space: normal !important; }
+.ota-rem-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; text-align: left; }
+.ota-table td.ota-state { white-space: normal !important; max-width: 220px; }
+.ota-table td.ota-state small, .ota-table td.ota-state .ota-flag { display: block; white-space: normal; overflow-wrap: anywhere; }
