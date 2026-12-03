@@ -6,7 +6,7 @@ import { permit } from './service.mjs';
 import { recordedMonth } from './contribution-history.mjs';
 import { applyMonthEdits } from './contribution-month.mjs';
 import { cutoffRows } from './cutoff-rows.mjs';
-import { confirmedMonth, confirmationInfo, confirmMonth } from './contribution-confirm.mjs';
+import { confirmedCompanies, confirmationInfo, confirmMonth, companyOf } from './contribution-confirm.mjs';
 
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
 const lastDay = month => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -30,12 +30,29 @@ function fromRecorded(rec) {
   const employer = { sss: sum('sssER'), ph: sum('phER'), pi: sum('piER') }; employer.total = r2(employer.sss + employer.ph + employer.pi);
   return { month: rec.month, draft: false, recorded: true, fee: rec.fee, people, employer, totals: { basis: sum('sssBasis'), sss: r2(sum('sssEE') + sum('sssER')), ph: r2(sum('phEE') + sum('phER')), pi: r2(sum('piEE') + sum('piER')), sssLoan: sum('sssLoan'), piLoan: sum('piLoan'), cashLoan: sum('cashLoan'), deductions: sum('deductions') } };
 }
-// A confirmed month is served exactly as it was confirmed ({ live: true } gives the current figures).
+// Totals of a list of people (employer share and the report's totals line).
+function finish(month, draft, people, excluded, extra = {}) {
+  const sum = key => r2(people.reduce((s, p) => s + (p[key] || 0), 0));
+  const employer = { sss: sum('sssER'), ph: sum('phER'), pi: sum('piER') };
+  employer.total = r2(employer.sss + employer.ph + employer.pi);
+  return { month, draft, people, excluded, employer, totals: { basis: sum('sssBasis'), sss: r2(sum('sssEE') + sum('sssER')), ph: r2(sum('phEE') + sum('phER')), pi: r2(sum('piEE') + sum('piER')), sssLoan: sum('sssLoan'), piLoan: sum('piLoan'), deductions: sum('deductions') }, ...extra };
+}
+// Companies confirmed for the month are served exactly as they were confirmed; the other companies follow payroll
+// ({ live: true } gives the current figures for everyone).
 export function monthlyContributions(store, month, { live = false } = {}) {
   const rec = recordedMonth(store, month);
   if (rec) return fromRecorded(rec);
-  const conf = live ? null : confirmedMonth(store, month);
-  if (conf) return { ...conf.report, month, confirmed: true };
+  const now = liveContributions(store, month);
+  const conf = live ? new Map() : confirmedCompanies(store, month);
+  if (!conf.size) return now;
+  const kept = [...conf.values()], keptIds = new Set(kept.flatMap(c => [...c.people, ...(c.excluded || [])].map(p => p.employeeId)));
+  const open = p => !conf.has(p.company) && !keptIds.has(p.employeeId);
+  const people = [...now.people.filter(open), ...kept.flatMap(c => c.people)].sort((a, b) => a.name.localeCompare(b.name));
+  const excluded = [...now.excluded.filter(open), ...kept.flatMap(c => c.excluded || [])];
+  const draft = (now.draft && now.people.some(open)) || kept.some(c => c.confirmed.wasDraft);
+  return finish(month, draft, people, excluded, { confirmedCompanies: [...conf.keys()], confirmed: !now.people.some(open) });
+}
+function liveContributions(store, month) {
   const state = store.read(), cutoff = (state.rules[0]?.cutoff) || 'semi-monthly';
   const periods = cutoff === 'monthly' ? [[`${month}-01`, lastDay(month)]] : [[`${month}-01`, `${month}-15`], [`${month}-16`, lastDay(month)]];
   const byEmployee = new Map();
@@ -62,17 +79,14 @@ export function monthlyContributions(store, month, { live = false } = {}) {
   const excluded = [];
   for (const [id, t] of byEmployee) {
     const e = state.employees.find(x => x.id === id), days = firstMonthWorkdays(e, month);
-    if (days !== null && days < MIN_FIRST_MONTH_WORKDAYS) { excluded.push({ employeeId: id, name: t.name, startDate: e.startDate, workdays: days }); byEmployee.delete(id); }
+    if (days !== null && days < MIN_FIRST_MONTH_WORKDAYS) { excluded.push({ employeeId: id, name: t.name, startDate: e.startDate, workdays: days, company: companyOf(state, id) }); byEmployee.delete(id); }
   }
   // Month-only amounts typed on the Government Contributions page replace the computed ones.
   const people = applyMonthEdits(store, month, [...byEmployee.values()].sort((a, b) => a.name.localeCompare(b.name)).map(t => {
     const out = Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === 'number' ? r2(v) : v]));
-    return { ...out, deductions: r2(t.sssEE + t.phEE + t.piEE + t.sssLoan + t.piLoan) };
+    return { ...out, company: companyOf(state, t.employeeId), deductions: r2(t.sssEE + t.phEE + t.piEE + t.sssLoan + t.piLoan) };
   }));
-  const sum = key => r2(people.reduce((s, p) => s + p[key], 0));
-  const employer = { sss: sum('sssER'), ph: sum('phER'), pi: sum('piER') };
-  employer.total = r2(employer.sss + employer.ph + employer.pi);
-  return { month, draft, people, excluded, employer, totals: { basis: sum('sssBasis'), sss: r2(sum('sssEE') + sum('sssER')), ph: r2(sum('phEE') + sum('phER')), pi: r2(sum('piEE') + sum('piER')), sssLoan: sum('sssLoan'), piLoan: sum('piLoan'), deductions: sum('deductions') } };
+  return finish(month, draft, people, excluded);
 }
 
 // Employees outside payroll whose contributions are still remitted (payroll status 'Remittance only'): full monthly

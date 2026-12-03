@@ -5621,3 +5621,11 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 .gc-tools .gc-generate { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 20px; border-radius: 12px; border: 0; background: #082d70; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; box-shadow: 0 6px 14px rgba(8, 45, 112, .22); }
 .gc-tools .gc-generate:hover { background: #1555b8; }
 .gc-tools .gc-generate svg { width: 18px; height: 18px; }
+
+/* Government Contributions: one confirmation row per company (Dec 3, 2026, HR) */
+.gc-confirm-bar .gc-conf-co { display: inline-flex; flex-direction: column; min-width: 150px; font-weight: 700; color: #082d70; font-size: 13px; line-height: 1.25; }
+.gc-confirm-bar .gc-conf-co small { font-weight: 500; color: #5b6b8c; font-size: 11.5px; }
+.gc-confirm-bar:not(.is-confirmed) .gc-conf-co { margin-right: auto; }
+.gc-confirm-bar.is-confirmed .gc-conf-co { color: #1d5a37; }
+.gc-confirm-bar.is-confirmed .gc-conf-co small { color: #3d7a57; }
+.gc-confirm-bar + .gc-confirm-bar { border-top-style: dashed; }
