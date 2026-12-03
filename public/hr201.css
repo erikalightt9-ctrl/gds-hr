@@ -5309,6 +5309,48 @@ dialog.erv-dialog[open] { display: flex; flex-direction: column; max-height: cal
 @media (max-width: 760px) { .erv-dialog .erv-card header { font-size: 16px; } .erv-dialog .expl-day-cell strong { font-size: 18px; } .erv-dialog .expl-day-cell > svg { width: 26px; height: 26px; } }
 /* Late explanation before time out (Dec 3, 2026) */
 #late-explain .form-error { color: #b3261e; font-weight: 600; margin: 4px 0 0; }
+/* Payroll computation → Source Calculations, simplified summary (Dec 3, 2026) */
+.pcs table { width: 100%; } .pcs td.num, .pcs th.num { text-align: right; white-space: nowrap; }
+.pcs td.pcs-item { font-weight: 700; color: #102b60; text-align: left; white-space: nowrap; }
+.pcs tbody td:not(.pcs-item) { color: #52627d; font-size: 13px; }
+.pcs tr.pcs-band > td { background: #eaf2ff !important; color: #082d70 !important; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; text-align: left; }
+.pcs tr.pcs-total > * { font-weight: 800; color: #082d70 !important; font-size: 14px !important; border-top: 2px solid #dce7fa; background: #f7faff; }
+.pcs-steps { margin-top: 10px; } .pcs-steps > summary { cursor: pointer; font-weight: 700; color: #1555b8; padding: 6px 0; }
+.pcd-source .pcs.table-wrap { max-height: none; } .pcd-source .pcs td { white-space: normal !important; } .pcd-source .pcs td.num, .pcd-source .pcs td.pcs-item { white-space: nowrap !important; }
+.pcs tr.pcs-band > td.num { text-align: right !important; }
+/* Computation window: action buttons in one row (listings removed Dec 3, 2026) */
+.computation-tools .pcd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pcd-grid > .pcd-source { grid-column: 1 / -1; }
+/* Payroll computation window fits one screen on computers (Dec 3, 2026, HR): compact headers, tiles and rows;
+   Source Calculations as three boxes side by side (Earnings | Deductions | Payroll Summary) */
+.pcs-grid { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 12px; align-items: start; }
+@media (max-width: 1100px) { .pcs-grid { grid-template-columns: 1fr; } }
+@media (min-width: 1101px) {
+  dialog.pcd-dialog .dialog-head { padding: 8px 18px !important; } dialog.pcd-dialog .dialog-head h2 { font-size: 16px; }
+  dialog.pcd-dialog .dialog-body.pcd { padding: 12px 16px !important; display: grid; gap: 12px; }
+  dialog.pcd-dialog .pcd-grid { gap: 12px; }
+  dialog.pcd-dialog .pcd-card { border-radius: 14px; }
+  dialog.pcd-dialog .pcd-head { padding: 7px 16px; gap: 10px; min-height: 0; }
+  dialog.pcd-dialog .pcd-head-ico { width: 24px; height: 24px; }
+  dialog.pcd-dialog .pcd-head h3 { font-size: 15px; } dialog.pcd-dialog .pcd-head p { display: none; }
+  dialog.pcd-dialog .pcd-body { padding: 10px 12px; gap: 8px; }
+  dialog.pcd-dialog .pcd-who { padding: 8px 12px; gap: 12px; } dialog.pcd-dialog .pcd-av { width: 40px; height: 40px; font-size: 15px; }
+  dialog.pcd-dialog .pcd-who strong { font-size: 15px; } dialog.pcd-dialog .pcd-meta span { font-size: 14px; }
+  dialog.pcd-dialog .pcd-status { padding: 3px 12px; }
+  dialog.pcd-dialog .pcd-tools { padding: 8px; gap: 6px; } dialog.pcd-dialog .computation-tools { padding: 0 !important; margin: 0 !important; border: 0 !important; box-shadow: none !important; }
+  dialog.pcd-dialog .computation-slip { display: flex; align-items: center; gap: 10px; } dialog.pcd-dialog .computation-slip .primary { padding: 6px 14px !important; font-size: 13px; min-height: 0; }
+  dialog.pcd-dialog .pcd-actions { margin-top: 6px; gap: 6px; } dialog.pcd-dialog .pcd-actions button { padding: 4px 10px !important; font-size: 12px; min-height: 0 !important; height: auto !important; }
+  dialog.pcd-dialog .pcd-kpis { gap: 8px; } dialog.pcd-dialog .pcd-kpi { padding: 8px 6px; gap: 2px; border-radius: 12px; }
+  dialog.pcd-dialog .pcd-kpi i { width: 24px; height: 24px; } dialog.pcd-dialog .pcd-kpi span { font-size: 11.5px; text-align: center; }
+  dialog.pcd-dialog .pcd-kpi strong { font-size: 16px; } dialog.pcd-dialog .pcd-kpi small { font-size: 10.5px; text-align: center; }
+  dialog.pcd-dialog .pcs td { padding: 5px 10px !important; font-size: 12.5px !important; line-height: 1.3; }
+  dialog.pcd-dialog .pcs tr.pcs-band > td { padding: 6px 10px !important; font-size: 11px !important; }
+  dialog.pcd-dialog .pcs tr.pcs-total > * { font-size: 13px !important; }
+  dialog.pcd-dialog .pcd-late .pcd-body { padding: 8px 12px; } dialog.pcd-dialog .pcd-late .pcd-note { font-size: 11.5px; }
+  dialog.pcd-dialog .pcd-late table :is(th, td) { padding: 5px 10px !important; font-size: 12.5px; }
+  dialog.pcd-dialog .pcd-total { padding: 6px 12px; font-size: 13px; }
+  dialog.pcd-dialog .pcd-late table .empty, dialog.pcd-dialog .pcd-late .empty-state { padding: 8px !important; }
+}
 
 /* ==== Global HR / Admin design system: Modern Corporate Blue with Scarlet accents (Dec 3, 2026) ====
    One final layer over every HR / Admin page (.shell) and the windows opened from it. Reference: the

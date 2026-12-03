@@ -953,34 +953,23 @@ function showObject(title, value) {
   openDialog(title, `<div class="dialog-body">${renderValue(value)}</div>`);
 }
 // Manual adjustments for the cutoff plus the payslip, on the employee's computation screen.
+// Computation window tools (Dec 3, 2026, HR): the adjustment, manual entry and company deduction listings are removed
+// (their amounts show in Source Calculations); the actions stay as one row of buttons.
 function computationTools(r) {
-  const run = currentRun, list = state.adjustments.filter(a => a.employeeId === r.employeeId && a.date >= run.start && a.date <= run.end);
-  const kinds = { additional: 'Additional pay', allowance: 'Allowance', otherDeduction: 'Deduction' };
-  const editable = !run.id && canEdit('adjustments');
+  const run = currentRun, editable = !run.id && canEdit('adjustments');
   const slip = run.id
     ? `<a class="button primary" href="/api/runs/${esc(run.id)}/payslips/${esc(r.employeeId)}.pdf" target="_blank" rel="noopener">Open posted payslip (PDF)</a>`
-    : `<button class="primary" data-payslip-preview="${esc(r.employeeId)}">Preview payslip (PDF)</button><span class="legend">Draft built from this computation. Changes below appear in the next preview.</span>`;
-  return `<section class="computation-tools"><div class="computation-slip">${slip}</div>
-    <h3>Manual adjustments this cutoff</h3>
-    ${table(['Date', 'Type', 'Amount', 'Reason', 'Approved', ''], list.map(a => [a.date, kinds[a.kind] || esc(a.kind), `${a.kind === 'otherDeduction' ? '−' : '+'}${money(a.amount)}`, esc(a.reason), a.approved ? 'Yes' : badge('Needs approval', 'pending'), editable ? editButton('adjustments', a.id) : '']), 'No manual adjustments in this cutoff.')}
-    <h3>Manual time &amp; pay entry</h3>
-    ${r.manualEntry ? `<div class="notice compact manual-summary"><strong>${r.manualEntry.mode === 'replace' ? 'Manual figures replace attendance for this cutoff' : 'Manual hours added on top of attendance'}</strong><br>${manualSummary(r.manualEntry, r.payBasis)}<br><small>By ${esc(r.manualEntry.updatedBy)} · ${esc(r.manualEntry.reason)}</small></div>` : '<p class="legend">None. Pay comes from attendance records.</p>'}
-    ${editable ? `<button class="small" data-manual-entry="${esc(r.employeeId)}">${r.manualEntry ? 'Edit manual entry' : '✎ Enter figures manually'}</button>` : ''}
-    <h3>Company deductions</h3>
-    ${table(['Deduction', 'Amount', 'When', 'Status', ''], (state.deductions || []).filter(d => d.employeeId === r.employeeId).map(d => [esc(d.name), money(d.amount), SCHEDULE_LABEL[d.schedule], badge(d.active ? 'Active' : 'Paused', d.active ? '' : 'neutral'), !run.id ? editButton('deductions', d.id) : '']), 'No company deductions for this employee.')}
-    ${!run.id && canEdit('deductions') ? `<button class="small" data-computation-deduction="${esc(r.employeeId)}">＋ Add company deduction</button>` : ''}
-    <p class="computation-contrib">${['admin', 'hr', 'payroll'].includes(auth.user.role) ? `<button class="small" data-computation-contrib="${esc(r.employeeId)}">Review SSS / PhilHealth / Pag-IBIG basis</button>` : ''}${r.contributionChangeId ? ' <span class="legend">An approved contribution adjustment applies to this cutoff.</span>' : ''}</p>
-    ${editable ? `<button class="small" data-computation-add="${esc(r.employeeId)}">＋ Add adjustment</button>` : run.id ? '<p class="legend">Posted payroll is locked; record corrections as an adjustment in an open cutoff.</p>' : ''}
-  </section>`;
+    : `<button class="primary" data-payslip-preview="${esc(r.employeeId)}">Preview payslip (PDF)</button><span class="legend">Draft built from this computation.</span>`;
+  const actions = [
+    editable ? `<button class="small" data-computation-add="${esc(r.employeeId)}">＋ Add adjustment</button>` : '',
+    editable ? `<button class="small" data-manual-entry="${esc(r.employeeId)}">${r.manualEntry ? 'Edit manual entry' : '✎ Enter figures manually'}</button>` : '',
+    !run.id && canEdit('deductions') ? `<button class="small" data-computation-deduction="${esc(r.employeeId)}">＋ Add company deduction</button>` : '',
+    ['admin', 'hr', 'payroll'].includes(auth.user.role) ? `<button class="small" data-computation-contrib="${esc(r.employeeId)}">Review SSS / PhilHealth / Pag-IBIG basis</button>` : ''
+  ].filter(Boolean).join('');
+  return `<section class="computation-tools"><div class="computation-slip">${slip}</div>${actions ? `<div class="pcd-actions">${actions}</div>` : ''}${run.id ? '<p class="legend">Posted payroll is locked; record corrections as an adjustment in an open cutoff.</p>' : ''}</section>`;
 }
 // Manual time & pay entry: HR types days, absences, late / undertime and hours for one cutoff.
 const MANUAL_HOURS = [['regularOT', 'Overtime (regular day)'], ['restDay', 'Rest day hours'], ['restOT', 'Rest day overtime'], ['specialHoliday', 'Special holiday hours worked'], ['specialOT', 'Special holiday overtime'], ['regularHoliday', 'Regular holiday hours worked'], ['regularHolidayOT', 'Regular holiday overtime'], ['nightDiff', 'Night differential hours (10 PM–6 AM)']];
-function manualSummary(m, basis) {
-  const parts = [];
-  if (m.mode === 'replace') { if (basis === 'daily') parts.push(`${m.daysWorked} days worked`); if (m.absenceDays) parts.push(`${m.absenceDays} absent day(s)`); if (m.lateMinutes) parts.push(`late ${m.lateMinutes} min`); if (m.undertimeMinutes) parts.push(`undertime ${m.undertimeMinutes} min`); }
-  for (const [k, label] of MANUAL_HOURS) if (m.hours?.[k]) parts.push(`${label.toLowerCase()}: ${m.hours[k]} h`);
-  return esc(parts.join(' · ') || 'No figures');
-}
 const OVERRIDABLE = [['basic', 'Basic salary', 'earnings'], ['regularOT', 'Regular overtime', 'earnings'], ['restDay', 'Rest day pay', 'earnings'], ['restOT', 'Rest day OT', 'earnings'], ['nsd', 'Night differential', 'earnings'], ['specialHoliday', 'Special holiday pay', 'earnings'], ['specialOT', 'Special holiday OT', 'earnings'], ['regularHoliday', 'Regular holiday pay', 'earnings'], ['regularHolidayOT', 'Regular holiday OT', 'earnings'], ['otherHoliday', 'Other holiday pay', 'earnings'], ['otherOT', 'Other holiday OT', 'earnings'], ['additional', 'Adjustment', 'earnings'], ['allowance', 'Allowance', 'earnings'], ['absence', 'Absence / unpaid leave', 'deductions'], ['undertime', 'Undertime', 'deductions'], ['other', 'Other deductions', 'deductions'], ['tax', 'Withholding tax', 'deductions']];
 // Net pay as a form: every earning and deduction in its own box. Editable boxes save as manual overrides (with a
 // reason); government contributions and loans keep their own approval / balance flows and are shown read-only.
@@ -1163,20 +1152,39 @@ async function previewPayslip(employeeId) {
     if (tab) tab.location = url; else window.location.assign(url);
   } catch (error) { tab?.close(); toast(error.message); }
 }
-// e.g. " · ₱200.00 monthly, full amount this cutoff" so cutoff figures are never mistaken for the monthly rate.
-function contributionNote(key, value, r) {
-  if (!['SSS', 'SSS EC', 'PhilHealth', 'Pag-IBIG'].includes(key) || r.contributionFactor === undefined) return '';
-  if (r.contributionFactor === 0) return ' · deducted on the other cutoff';
-  if (r.contributionFactor === 1) return ' · full monthly amount';
-  return ` · ${money(value / r.contributionFactor)} monthly × ${r.contributionFactor}`;
+// Source Calculations, simplified (Dec 3, 2026, HR): one line per pay item with how it was computed; every engine step
+// stays available under "Show every step". Holiday pay = holiday days taken out of basic + holiday-work premiums.
+function sourceSummary(r) {
+  const n2 = v => Number(v || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const unit = (v, one, many) => { const x = Math.round((v || 0) * 100) / 100; return `${x} ${x === 1 ? one : many}`; }, hrs = v => unit(v, 'hr', 'hrs'), days = v => unit(v, 'day', 'days');
+  const e = r.earnings || {}, d = r.deductions || {}, q = r.quantities || {}, sumOf = (o, keys) => keys.reduce((t, k) => t + (o[k] || 0), 0);
+  const rate = r.adjustmentRate || r.dailyRate || 0, holidayDays = Math.max(0, Math.min(r.holidayPay || 0, e.basic || 0));
+  const basic = Math.round(((e.basic || 0) - holidayDays) * 100) / 100;
+  const OT = [['regularOT', 'regular'], ['restDay', 'rest day'], ['restOT', 'rest day OT'], ['specialOT', 'special holiday OT'], ['regularHolidayOT', 'regular holiday OT'], ['otherOT', 'other holiday OT']];
+  const HOL = ['specialHoliday', 'regularHoliday', 'otherHoliday'], premium = sumOf(e, HOL), OTHER = ['allowance', 'additional', 'thirteenth'];
+  const otHours = OT.reduce((t, [k]) => t + (e[k] ? q[k] || 0 : 0), 0), part = (keys, o) => keys.filter(k => o[k]).map(k => `${names[k] || label(k)} ₱${n2(o[k])}`).join(' · ');
+  // [item, number, amount, hover detail]
+  const earn = [
+    ['Basic Salary', days(rate ? basic / rate : r.creditedDays ?? r.daysPresent), basic, rate ? `days credited × ₱${n2(rate)} daily rate` : ''],
+    ['Overtime Pay', hrs(otHours), sumOf(e, OT.map(([k]) => k)), OT.filter(([k]) => e[k]).map(([k, l]) => `${hrs(q[k])} ${l} ₱${n2(e[k])}`).join(' · ')],
+    ['Night Differential', hrs(e.nsd ? q.nsd : 0), e.nsd || 0, 'hours between 10 PM and 6 AM'],
+    ['Leave Pay', days(e.leavePay ? r.paidLeaveDays ?? (rate ? e.leavePay / rate : 0) : 0), e.leavePay || 0, 'paid leave days'],
+    ['Holiday Pay', days(holidayDays ? r.holidayDays ?? 0 : 0), holidayDays + premium, premium ? `holiday days ₱${n2(holidayDays)} + holiday-work premium ₱${n2(premium)}` : 'holiday days']
+  ];
+  if (sumOf(e, OTHER)) earn.push(['Other Additions', '', sumOf(e, OTHER), part(OTHER, e)]);
+  const loanKeys = ['loans', 'salaryDeduction'], main = new Set(['SSS', 'PhilHealth', 'Pag-IBIG', ...loanKeys]), others = Object.keys(d).filter(k => !main.has(k) && d[k]);
+  const ded = [['SSS', '', d.SSS || 0, ''], ['PhilHealth', '', d.PhilHealth || 0, ''], ['Pag-IBIG', '', d['Pag-IBIG'] || 0, ''], ['Salary Loan', '', sumOf(d, loanKeys), part(loanKeys, d)], ['Other Deductions', '', sumOf(d, others), part(others, d)]];
+  const line = ([item, no, amount, tip]) => `<tr${tip ? ` title="${esc(tip)}"` : ''}><td class="pcs-item">${esc(item)}</td><td>${esc(no)}</td><td class="num">${money(amount)}</td></tr>`;
+  const total = (t, v) => `<tr class="pcs-total"><td colspan="2">${t}</td><td class="num">${money(v)}</td></tr>`;
+  const band = (t, no = '') => `<tr class="pcs-band"><td>${t}</td><td>${no}</td><td class="num">Amount</td></tr>`;
+  const block = rows => `<div class="table-wrap pcs"><table><tbody>${rows}</tbody></table></div>`;
+  return `<div class="pcs-grid">${block(band('Earnings', 'No.') + earn.map(line).join('') + total('Total Gross Earnings', r.gross))}${block(band('Deductions') + ded.map(line).join('') + total('Total Deductions', r.totalDeductions))}${block(band('Payroll Summary') + `<tr><td class="pcs-item">Gross Earnings</td><td></td><td class="num">${money(r.gross)}</td></tr><tr><td class="pcs-item">Total Deductions</td><td></td><td class="num">${money(r.totalDeductions)}</td></tr>` + total('Net Salary', r.net))}</div>`;
 }
 async function showSalary(id, component = '') {
   if (!currentRun) return;
   if (!currentRun.id) computationContext = { employeeId: id, start: currentRun.start, end: currentRun.end, pay13th: currentRun.pay13th, employeeIds: currentRun.employeeIds };
   const r = currentRun.rows.find(r => r.employeeId === id);
-  const parts = Object.entries(r.earnings).map(([key, value]) => [names[key] || label(key), value, 'earnings']).concat(Object.entries(r.deductions).map(([key, value]) => [(names[key] || label(key)) + contributionNote(key, value, r), value, 'deductions'])).concat(Object.entries(r.employer || {}).map(([key, value]) => [key + contributionNote(key, value, r), value, 'employer · not deducted']));
   const traces = component ? r.trace.filter(t => t.component === component) : r.trace;
-  const auditRows = table(['Date', 'Work classification', 'Hours', 'Day × OT × night', 'Combined rate'], (r.workBreakdown || []).map(w => [w.date, `${esc(w.classification)}${w.overtime ? ' · OT' : ''}${w.night ? ' · NSD' : ''}`, w.hours, `${w.dayMultiplier} × ${w.otMultiplier} × ${w.nightMultiplier}`, `${Math.round(w.combinedMultiplier * 10000) / 100}%`])) + '<p class="legend pcd-note">Combined rates describe total applicable hourly pay. Earnings add only amounts beyond the salary already credited, plus the night differential.</p>';
   const sourceRows = table(['Date', 'Component', 'Calculation', 'Amount', 'Source'], traces.map((t, i) => [t.date, esc(names[t.component] || label(t.component)) + (t.side === 'employer' ? ' <small>employer · not deducted</small>' : ''), `<span class="formula">${esc(t.formula)}</span>`, money(t.amount), `<button class="small" data-source-index="${i}">View record</button>`]));
   // Computation window (Nov 26, 2026 design): navy-headed cards: details (employee, period, status, tools), earnings and
   // deductions (KPI tiles + breakdown), calculation audit, source calculations, lateness and offsets.
@@ -1188,13 +1196,11 @@ async function showSalary(id, component = '') {
   const period = new Date(`${currentRun.start}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   const details = box('pcd-details', PI.calc, 'Payroll Computation Details', `Preview and review payroll computation for this period · Rules version ${esc(currentRun.ruleId)}`, `<div class="pcd-who"><span class="pcd-av">${esc(ini)}</span><div><strong>${esc(r.employeeName)}</strong><small>${esc(r.employeeId)}</small></div><div class="pcd-meta"><small>Payroll Period</small><span>${PI.cal}${esc(period)}</span><em>${currentRun.start} — ${currentRun.end}</em></div><div class="pcd-meta"><small>Status</small><b class="pcd-status ${currentRun.id ? 'posted' : ''}">${currentRun.id ? 'Posted' : 'Draft'}</b></div></div><div class="pcd-tools">${computationTools(r)}</div>`);
   const kpis = `<div class="pcd-kpis">${kpi('blue', PI.coins, 'Gross Earnings', money(r.gross), `${r.daysPresent} days present`)}${kpi('red', PI.minus, 'Deductions', money(r.totalDeductions), `${r.leaveDays} leave days`)}${kpi('net', PI.wallet, 'Net Salary', money(r.net), 'Earnings less deductions')}${kpi('navy', PI.cal, '13th Month Accrued', money(r.thirteenthAccrued), 'Running entitlement')}${kpi('navy', PI.bank, 'Employer Contributions', money(r.employerTotal ?? 0), 'Paid by GDS · not deducted')}</div>`;
-  const breakdown = `<h4 class="pcd-sub">Earnings &amp; Deductions Breakdown</h4>${table(['Component', 'Amount', 'Type'], parts.filter(([, amount]) => amount !== 0).map(([name, amount, side]) => [esc(name), money(amount), `<span class="pcd-type pcd-t-${side.startsWith('earn') ? 'earn' : side.startsWith('ded') ? 'ded' : 'emp'}">${esc(side.replace(/^./, c => c.toUpperCase()))}</span>`]))}`;
-  const earn = box('pcd-earn', PI.bars, 'Earnings &amp; Deductions', 'Summary of this payroll period.', kpis + breakdown);
-  const audit = box('pcd-audit', PI.audit, `${component ? esc(names[component] || label(component)) : 'Calculation'} Audit`, 'Detailed breakdown of payroll computation.', auditRows);
-  const source = box('pcd-source', PI.gear, 'Source Calculations', 'How each amount was computed.', sourceRows);
+  const earn = box('pcd-earn', PI.bars, 'Earnings &amp; Deductions', 'Summary of this payroll period.', kpis);
+  const source = box('pcd-source', PI.gear, 'Source Calculations', 'How each amount was computed.', component ? sourceRows : sourceSummary(r));
   const lateRows = r.late.filter(l => l.lateMinutes > 0);
   const lateness = box('pcd-late', PI.clock, 'Lateness and Offsets', 'Attendance exceptions and time offsets for this period.', `<p class="legend pcd-note">Late time covered by an approved offset or exception does not reduce pay. The rest lowers the days credited (${r.creditedDays ?? r.daysPresent} of ${r.daysPresent} days present); it is not a separate deduction.</p>${table(['Date', 'Scheduled', 'Actual', 'Late', 'Approved offset', 'Exception', 'Not offset', 'Days lost', 'Basic reduced by'], lateRows.map(l => [l.date, l.scheduledTime, l.actualTime, `${l.lateMinutes} min`, `${l.approvedOffset} min`, l.validExplanation ? `<span class="pcd-ex ok">${esc(l.explanation)}</span>` : '<span class="pcd-ex">No</span>', `${l.deductibleMinutes} min`, l.dayFraction ?? '—', money(l.deduction)]), 'No late occurrences in this cutoff.')}${lateRows.length ? `<p class="pcd-total">${PI.clock}<span>Total late: <b>${lateRows.reduce((n, l) => n + l.lateMinutes, 0)} min</b></span><span>Not offset: <b>${lateRows.reduce((n, l) => n + l.deductibleMinutes, 0)} min</b></span><span>Basic reduced by: <b>${money(lateRows.reduce((n, l) => n + (l.deduction || 0), 0))}</b></span></p>` : ''}`);
-  openDialog(`${r.employeeId} · ${r.employeeName}`, `<div class="dialog-body pcd"><div class="pcd-grid">${details}${earn}${audit}${source}</div>${lateness}</div>`);
+  openDialog(`${r.employeeId} · ${r.employeeName}`, `<div class="dialog-body pcd"><div class="pcd-grid">${details}${earn}${source}</div>${lateness}</div>`);
   dialog.classList.add('pcd-dialog');
   dialog.querySelectorAll('[data-source-index]').forEach(b => b.onclick = async () => {
     const t = traces[Number(b.dataset.sourceIndex)];
