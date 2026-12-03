@@ -5601,6 +5601,14 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 .ota-table td.ota-state { white-space: normal !important; max-width: 220px; }
 .ota-table td.ota-state small, .ota-table td.ota-state .ota-flag { display: block; white-space: normal; overflow-wrap: anywhere; }
 
+/* Government Contributions: the long headings wrap onto two lines so their columns stay narrow (Dec 3, 2026). */
+.gc-panel table thead th:nth-child(2), .gc-panel table thead th:nth-child(5), .gc-panel table thead th:nth-child(11) { width: 1%; min-width: 96px; white-space: nowrap !important; line-height: 1.25; }
+/* The Per Employee title is removed (Dec 3, 2026): the filters sit on the right of the panel head. */
+.gc-panel .panel-head.gc-head-plain { justify-content: flex-end; }
+/* Processed in / Period / Add Employee / ← Payroll sit in the table panel head (Dec 3, 2026); Excel / PDF stay above. */
+.gc-panel .panel-head.gc-head-plain { justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.gc-panel .gc-head-tools { margin-bottom: 0; }
+.gc-tools.gc-tools-files { justify-content: flex-end; }
 /* Overtime applications: Generate (reload the list) beside the Status filter (Dec 3, 2026). */
 .ota-tools .ota-generate { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px !important; border-radius: 22px !important; border: 0 !important; background: #d62828 !important; color: #fff !important; font-weight: 700; font-size: 14px; cursor: pointer; box-shadow: 0 6px 14px rgba(214, 40, 40, .25); }
 .ota-tools .ota-generate:hover { background: #b51f1f !important; }
