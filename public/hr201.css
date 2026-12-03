@@ -5309,3 +5309,11 @@ dialog.erv-dialog[open] { display: flex; flex-direction: column; max-height: cal
 @media (max-width: 760px) { .erv-dialog .erv-card header { font-size: 16px; } .erv-dialog .expl-day-cell strong { font-size: 18px; } .erv-dialog .expl-day-cell > svg { width: 26px; height: 26px; } }
 /* Late explanation before time out (Dec 3, 2026) */
 #late-explain .form-error { color: #b3261e; font-weight: 600; margin: 4px 0 0; }
+/* Payroll computation → Source Calculations, simplified summary (Dec 3, 2026) */
+.pcs table { width: 100%; } .pcs td.num, .pcs th.num { text-align: right; white-space: nowrap; }
+.pcs td.pcs-item { font-weight: 700; color: #102b60; text-align: left; white-space: nowrap; }
+.pcs tbody td:not(.pcs-item) { color: #52627d; font-size: 13px; }
+.pcs tr.pcs-band > td { background: #eaf2ff !important; color: #082d70 !important; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; text-align: left; }
+.pcs tr.pcs-total > * { font-weight: 800; color: #082d70 !important; font-size: 14px !important; border-top: 2px solid #dce7fa; background: #f7faff; }
+.pcs-steps { margin-top: 10px; } .pcs-steps > summary { cursor: pointer; font-weight: 700; color: #1555b8; padding: 6px 0; }
+.pcd-source .pcs.table-wrap { max-height: none; } .pcd-source .pcs td { white-space: normal !important; } .pcd-source .pcs td.num, .pcd-source .pcs td.pcs-item { white-space: nowrap !important; }
