@@ -5351,3 +5351,212 @@ dialog.erv-dialog[open] { display: flex; flex-direction: column; max-height: cal
   dialog.pcd-dialog .pcd-total { padding: 6px 12px; font-size: 13px; }
   dialog.pcd-dialog .pcd-late table .empty, dialog.pcd-dialog .pcd-late .empty-state { padding: 8px !important; }
 }
+
+/* ==== Global HR / Admin design system: Modern Corporate Blue with Scarlet accents (Dec 3, 2026) ====
+   One final layer over every HR / Admin page (.shell) and the windows opened from it. Reference: the
+   Attendance Reports card. Navy page banners, ice-blue page, white cards with soft blue borders, navy table
+   headers, pill tabs with a scarlet active state, scarlet primary buttons. Colours, borders, shadows and
+   spacing only: no markup, field, route or behaviour changes. The employee portal (Classic Red) and the
+   sign-in page keep their own look. */
+:root {
+  --cb-navy: #082D70; --cb-royal: #1555B8; --cb-scarlet: #E60023; --cb-scarlet-dark: #B51224;
+  --cb-page: #F3F7FF; --cb-surface: #FFFFFF; --cb-line: #DCE7FA; --cb-line-soft: #E8EFFB; --cb-row: #F7FAFF; --cb-hover: #EEF4FF;
+  --cb-ink: #102B60; --cb-ink-2: #52627D; --cb-tint: #EAF1FE;
+  --cb-ok: #15803D; --cb-ok-bg: #E7F6EC; --cb-warn: #B45309; --cb-warn-bg: #FEF3DC; --cb-bad: #C1121F; --cb-bad-bg: #FDE8EB; --cb-info: #1555B8; --cb-info-bg: #E6EFFD; --cb-neutral: #5B6475; --cb-neutral-bg: #EEF1F6;
+  --cb-radius: 16px; --cb-radius-sm: 10px;
+  --cb-shadow: 0 1px 2px rgb(8 45 112 / .05), 0 8px 22px -12px rgb(8 45 112 / .18);
+  --cb-shadow-hover: 0 2px 4px rgb(8 45 112 / .06), 0 14px 30px -14px rgb(8 45 112 / .28);
+  --cb-red-grad: linear-gradient(180deg, #E60023, #B51224);
+  --cb-band: linear-gradient(118deg, transparent 74%, #E60023 74%, #B51224 76.5%, #DCE7FA 76.5%, #F3F7FF 80.5%, transparent 80.5%), linear-gradient(90deg, #082D70 0%, #0E3D8E 55%, #1555B8 100%);
+}
+
+/* ---- Page ---- */
+body:has(> #app > .shell) { background: var(--cb-page) !important; color: var(--cb-ink); }
+.shell .content { background: transparent; color: var(--cb-ink); }
+.shell .content :is(h1, h2, h3, h4) { color: var(--cb-ink); }
+.shell .content :is(.muted, .sub, small.muted, .hint) { color: var(--cb-ink-2); }
+.shell .notice { background: var(--cb-info-bg) !important; border: 1px solid var(--cb-line) !important; color: var(--cb-ink) !important; border-radius: var(--cb-radius-sm); }
+
+/* ---- Page banners: navy with the red / light-blue diagonal ---- */
+.shell :is(.dp-hero, .ds-hero, .mm-hero, .mvp-hero, .hd-hero, .ax-head, .crx-hero, .ahd) {
+  background: var(--cb-band) !important; border: 0 !important; border-radius: var(--cb-radius) !important; color: #fff !important;
+  box-shadow: 0 12px 28px -16px rgb(8 45 112 / .55) !important; min-height: 118px; }
+.shell :is(.dp-hero, .ds-hero, .mm-hero, .mvp-hero, .hd-hero, .ax-head, .crx-hero, .ahd) :is(h1, h2, h3) { color: #fff !important; }
+.shell :is(.dp-hero, .ds-hero, .mm-hero, .mvp-hero, .hd-hero, .ax-head, .crx-hero, .ahd) > div > :is(p, div:not([class])) ,
+.shell :is(.dp-hero, .ds-hero, .mm-hero, .mvp-hero, .hd-hero, .ax-head, .crx-hero, .ahd) > p,
+.shell :is(.dp-hello, .hd-hello, .mm-hello) p { color: #D6E2FA !important; }
+.shell :is(.dp-hello, .hd-hello, .mm-hello) > span, .shell :is(.ds-hero, .mvp-hero, .ax-head, .crx-hero, .ahd) > div > :is(span, small) { color: #9EC1FF !important; letter-spacing: .06em; }
+.shell :is(.ds-hero-ico, .mvp-hero-ico, .ax-head-ico, .crx-hero-ico, .ahd-ico) { color: #fff !important; background: rgb(255 255 255 / .12) !important; border-color: rgb(255 255 255 / .25) !important; }
+.shell :is(.ds-hero-ico, .mvp-hero-ico, .ax-head-ico, .crx-hero-ico) svg { color: #fff; stroke: currentColor; }
+.shell :is(.dp-hero, .ds-hero, .mm-hero, .mvp-hero, .hd-hero, .crx-hero) :is([class$="-art"], .mm-horn, .dp-gavel) { filter: drop-shadow(0 6px 12px rgb(0 0 0 / .25)); }
+.shell :is(.ds-motto, .mm-motto, .hd-motto) { color: #fff !important; opacity: .9; }
+/* Banner buttons: white secondary, scarlet primary */
+.shell :is(.dp-hero, .ds-hero, .mm-hero, .mvp-hero, .hd-hero, .ax-head, .crx-hero, .ahd) :is(a, button):not(.primary):not(.dp-new):not(.mm-create):not(.ax-primary):not(.ota-new) {
+  background: #fff !important; color: var(--cb-navy) !important; border: 1px solid rgb(255 255 255 / .6) !important; }
+.shell :is(.dp-hero, .ds-hero, .mm-hero, .mvp-hero, .hd-hero, .ax-head, .crx-hero, .ahd) :is(.primary, .dp-new, .mm-create, .ax-primary) {
+  background: var(--cb-red-grad) !important; color: #fff !important; border: 0 !important; box-shadow: 0 10px 20px -10px rgb(181 18 36 / .7) !important; }
+.shell :is(.dp-hero, .ds-hero, .mm-hero, .mvp-hero, .hd-hero, .ax-head, .crx-hero, .ahd) :is(input, select) { background: #fff !important; color: var(--cb-ink) !important; border-color: var(--cb-line) !important; }
+.shell :is(.dp-hero, .ds-hero, .mm-hero, .mvp-hero, .hd-hero, .ax-head, .crx-hero, .ahd) label { color: #D6E2FA; }
+
+/* ---- Panels and cards ---- */
+.shell .content :is(.panel, .card, .profile-box, .hd-panel, .nv-panel, .am-card, .rr-card, .cs-card-blue, .cs-card-green, .cs-card-amber, .atr) {
+  background: var(--cb-surface) !important; border: 1px solid var(--cb-line) !important; border-radius: var(--cb-radius) !important; box-shadow: var(--cb-shadow) !important; color: var(--cb-ink); backdrop-filter: none !important; }
+.shell .content :is(.panel-head, .pr-panel-head, .lm-panel-head, .ln-panel-head, .hd-panel-head, .lv-head, .au-head, .st-head) :is(h2, h3) { color: var(--cb-navy) !important; font-weight: 800; }
+.shell .content :is(.pr-head-ico, .nv-panel > header [class*="-ico"]) { background: var(--cb-tint) !important; color: var(--cb-royal) !important; }
+
+/* KPI cards: white, soft blue border, one icon container style; the value stays large and navy */
+.shell .content :is(.hd-kpi, .ds-kpi, .mm-kpi, .ap-kpi, .trn-kpi, .ml-card, .lm-card, .ln-card, .pr-card, .ph-card, .gc-card, .bnh-card, .bir-card, .rp-card, .au-card, .lv-card, .ax-card, .dp-tile, .mvp-tile) {
+  background: var(--cb-surface) !important; border: 1px solid var(--cb-line) !important; border-radius: 14px !important; box-shadow: var(--cb-shadow) !important; color: var(--cb-ink) !important; transition: box-shadow .18s, transform .18s, border-color .18s; }
+.shell .content :is(.hd-kpi, .ds-kpi, .mm-kpi, .ap-kpi, .trn-kpi, .ml-card, .lm-card, .ln-card, .pr-card, .ph-card, .gc-card, .bnh-card, .bir-card, .rp-card, .au-card, .lv-card, .ax-card, .dp-tile, .mvp-tile):is(button, a, [data-filter], [data-tile]):hover { box-shadow: var(--cb-shadow-hover) !important; border-color: #B9CDF2 !important; transform: translateY(-1px); }
+.shell .content :is(.hd-kpi-ico, .ds-kpi-ico, .mm-kpi-ico, .ml-card-ico, .lm-card-ico, .ln-card-ico, .pr-card-ico, .lv-card-ico) { background: var(--cb-tint) !important; color: var(--cb-royal) !important; border: 0 !important; }
+.shell .content :is(.hd-kpi, .ds-kpi, .mm-kpi, .ap-kpi, .trn-kpi, .ml-card, .lm-card, .ln-card, .pr-card, .ph-card, .gc-card, .bnh-card, .bir-card, .rp-card, .au-card, .lv-card, .ax-card) :is(strong, b, .value, big) { color: var(--cb-navy) !important; }
+.shell .content :is(.hd-kpi, .ds-kpi, .mm-kpi, .ap-kpi, .trn-kpi, .ml-card, .lm-card, .ln-card, .pr-card, .ph-card, .gc-card, .bnh-card, .bir-card, .rp-card, .au-card, .lv-card, .ax-card) :is(small, span:not([class*="ico"]), p) { color: var(--cb-ink-2); }
+/* The one emphasised card (net payroll) and the active filter card: scarlet accent, not a red block */
+.shell .content :is(.pr-card.featured, .lv-card.active, .dp-tile.active, .mvp-tile.active, .ml-card.active, .ds-kpi.active, .ax-card.active, .lm-card.active) {
+  border-color: var(--cb-scarlet) !important; box-shadow: inset 4px 0 0 var(--cb-scarlet), var(--cb-shadow) !important; background: #fff !important; }
+.shell .content .pr-card.featured :is(strong, b, small, span, p) { color: var(--cb-ink) !important; }
+.shell .content .pr-card.featured strong { color: var(--cb-scarlet-dark) !important; }
+.shell .content .pr-card.featured .pr-card-ico { background: var(--cb-bad-bg) !important; color: var(--cb-scarlet) !important; }
+
+/* ---- Tabs: pills, navy label, scarlet active ---- */
+.shell .content :is(.tabs, .rect-tabs, .ln-tabs, .lm-tabs, .ml-tabs, .ds-tabs, .mm-tabs, .st-tabbar, .portal-subtabs, .attendance-jump) { gap: 8px; flex-wrap: wrap; border: 0 !important; background: transparent !important; }
+.shell .content :is(.tabs, .rect-tabs, .ln-tabs, .lm-tabs, .ml-tabs, .ds-tabs, .mm-tabs, .st-tabbar, .portal-subtabs, .attendance-jump) > :is(button, a) {
+  border-radius: 999px !important; border: 1px solid var(--cb-line) !important; background: #fff !important; color: var(--cb-navy) !important; font-weight: 700;
+  box-shadow: 0 3px 10px -6px rgb(8 45 112 / .25) !important; transition: background .15s, color .15s, box-shadow .15s; }
+.shell .content :is(.tabs, .rect-tabs, .ln-tabs, .lm-tabs, .ml-tabs, .ds-tabs, .mm-tabs, .st-tabbar, .portal-subtabs, .attendance-jump) > :is(button, a):hover { background: var(--cb-hover) !important; }
+.shell .content :is(.tabs, .rect-tabs, .ln-tabs, .lm-tabs, .ml-tabs, .ds-tabs, .mm-tabs, .st-tabbar, .portal-subtabs, .attendance-jump) > :is(button, a):is(.active, [aria-selected="true"], [aria-current="page"], .on) {
+  background: var(--cb-red-grad) !important; color: #fff !important; border-color: transparent !important; box-shadow: 0 8px 18px -8px rgb(181 18 36 / .6) !important; }
+.shell .content :is(.tabs, .rect-tabs, .ln-tabs, .lm-tabs, .ml-tabs, .ds-tabs, .mm-tabs, .st-tabbar) > :is(button, a):is(.active, [aria-selected="true"], [aria-current="page"], .on) :is(span, b, small, svg, i) { color: #fff !important; }
+.shell .content :is(.tabs, .rect-tabs, .ln-tabs, .lm-tabs, .ml-tabs, .ds-tabs, .mm-tabs, .st-tabbar) > :is(button, a) :is(b, .count, .badge) { border-radius: 999px; }
+/* 201 profile tabs keep their grid but follow the same pill colours */
+.shell .content .profile-tab-grid button { border-radius: 999px !important; border: 1px solid var(--cb-line) !important; background: #fff !important; color: var(--cb-navy) !important; }
+.shell .content .profile-tab-grid button.active { background: var(--cb-red-grad) !important; color: #fff !important; border-color: transparent !important; }
+.shell .content .profile-tab-grid button.active svg { color: #fff !important; }
+
+/* ---- Tables: navy header, white / ice rows, soft blue grid lines ---- */
+.shell .content table, body:has(> #app > .shell) #dialog table { border-collapse: separate; border-spacing: 0; color: var(--cb-ink); }
+.shell .content table thead th, body:has(> #app > .shell) #dialog table thead th {
+  background: var(--cb-navy) !important; color: #fff !important; border-color: rgb(255 255 255 / .14) !important; font-weight: 700; }
+.shell .content table thead th :is(svg, i, span, a, button), body:has(> #app > .shell) #dialog table thead th :is(svg, i, span, a, button) { color: #fff !important; }
+.shell .content table thead tr:first-child th:first-child { border-top-left-radius: 12px; }
+.shell .content table thead tr:first-child th:last-child { border-top-right-radius: 12px; }
+.shell .content table tbody td, body:has(> #app > .shell) #dialog table tbody td { border-color: var(--cb-line-soft) !important; }
+.shell .content table tbody tr:nth-child(even) > td, body:has(> #app > .shell) #dialog table tbody tr:nth-child(even) > td { background-color: var(--cb-row); }
+.shell .content table tbody tr:hover > td, body:has(> #app > .shell) #dialog table tbody tr:hover > td { background-color: var(--cb-hover); }
+.shell .content table tfoot :is(td, th) { background: var(--cb-tint) !important; color: var(--cb-navy) !important; font-weight: 800; border-color: var(--cb-line) !important; }
+.shell .content :is(.table-wrap, .scroll-table, .ml-table-wrap, .lm-table-wrap, .ln-table-wrap, .lv-table-wrap) { border-radius: 12px; border: 1px solid var(--cb-line); background: #fff; }
+/* The monthly sheet's day bands, weekends and holidays keep their own colours (meaning, not decoration) */
+.shell .content .am-table thead th.am-band { background: var(--cb-royal) !important; }
+
+/* ---- Status badges: one soft pill per meaning ---- */
+.shell :is(.badge, .chip, .pill) { border-radius: 999px; }
+
+/* ---- Buttons ---- */
+.shell .content :is(button, .button, a.button):is(.primary, .btn-primary), body:has(> #app > .shell) #dialog :is(button, .button):is(.primary) {
+  background: var(--cb-red-grad) !important; color: #fff !important; border: 0 !important; box-shadow: 0 8px 18px -10px rgb(181 18 36 / .65) !important; }
+.shell .content :is(button, .button, a.button):is(.primary, .btn-primary):hover, body:has(> #app > .shell) #dialog button.primary:hover { filter: brightness(1.06); }
+.shell .content button:not([class]), body:has(> #app > .shell) #dialog button:not([class]), .shell .content button.secondary {
+  background: #fff !important; color: var(--cb-navy) !important; border: 1px solid #B9CDF2 !important; box-shadow: none !important; }
+.shell .content button:not([class]):hover, body:has(> #app > .shell) #dialog button:not([class]):hover { background: var(--cb-hover) !important; border-color: var(--cb-royal) !important; }
+.shell .content :is(button, .button):is(.danger, .destructive), body:has(> #app > .shell) #dialog :is(button):is(.danger, .destructive) {
+  background: #fff !important; color: var(--cb-bad) !important; border: 1px solid #F3B4BC !important; }
+.shell .content :is(button, .button):is(.danger, .destructive):hover, body:has(> #app > .shell) #dialog button:is(.danger, .destructive):hover { background: var(--cb-bad-bg) !important; }
+.shell :is(button, .button):disabled, body:has(> #app > .shell) #dialog button:disabled { opacity: .5; cursor: not-allowed; filter: grayscale(.4); box-shadow: none !important; }
+.shell :is(button, a, input, select, textarea, [tabindex]):focus-visible, body:has(> #app > .shell) #dialog :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--cb-royal) !important; outline-offset: 2px; }
+
+/* ---- Forms ---- */
+.shell .content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select, textarea),
+body:has(> #app > .shell) #dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select, textarea) {
+  background-color: #fff !important; border: 1px solid var(--cb-line) !important; border-radius: var(--cb-radius-sm) !important; color: var(--cb-ink) !important; box-shadow: none !important; }
+.shell .content :is(input, select, textarea):focus, body:has(> #app > .shell) #dialog :is(input, select, textarea):focus { border-color: var(--cb-royal) !important; box-shadow: 0 0 0 3px rgb(21 85 184 / .15) !important; outline: none; }
+.shell .content :is(input, select, textarea):disabled, body:has(> #app > .shell) #dialog :is(input, select, textarea):disabled { background-color: var(--cb-neutral-bg) !important; color: var(--cb-ink-2) !important; }
+.shell, body:has(> #app > .shell) #dialog { accent-color: var(--cb-scarlet); }
+.shell .content label, body:has(> #app > .shell) #dialog label { color: var(--cb-ink); }
+
+/* ---- Windows (dialogs) opened from the HR / Admin pages ---- */
+body:has(> #app > .shell) #dialog { border: 1px solid var(--cb-line) !important; border-radius: 18px !important; background: #fff !important; color: var(--cb-ink); box-shadow: 0 30px 60px -20px rgb(8 45 112 / .45) !important; overflow: hidden; }
+body:has(> #app > .shell) #dialog::backdrop { background: rgb(8 24 60 / .45); backdrop-filter: blur(2px); }
+body:has(> #app > .shell) #dialog > .dialog-head { background: var(--cb-band) !important; color: #fff !important; border: 0 !important; }
+body:has(> #app > .shell) #dialog > .dialog-head :is(h2, h3, small, p) { color: #fff !important; }
+body:has(> #app > .shell) #dialog > .dialog-head small { color: #D6E2FA !important; }
+body:has(> #app > .shell) #dialog > .dialog-head button[data-close] { background: #fff !important; color: var(--cb-navy) !important; border: 0 !important; border-radius: 999px !important; }
+body:has(> #app > .shell) #dialog .dialog-foot { background: var(--cb-page) !important; border-top: 1px solid var(--cb-line) !important; }
+body:has(> #app > .shell) #dialog :is(.card, .panel, fieldset, section[class*="card"], [class$="-card"]):not(button) { border-color: var(--cb-line) !important; }
+
+/* ---- Section title bars inside the 201 profile and windows: navy instead of red / cream ---- */
+.shell .content :is(.nv-red > header, .lc-card > header, .pf-card > header, .hr-card-head, .dc-cat-head) { background: var(--cb-navy) !important; color: #fff !important; }
+
+/* ---- Phones / tablets: stack, touch-friendly, controlled sideways scroll for tables ---- */
+@media (max-width: 760px) {
+  .shell :is(.dp-hero, .ds-hero, .mm-hero, .mvp-hero, .hd-hero, .ax-head, .crx-hero, .ahd) { background: linear-gradient(90deg, #082D70, #1555B8) !important; min-height: 0; }
+  .shell .content :is(.table-wrap, .scroll-table, .ml-table-wrap, .lm-table-wrap, .ln-table-wrap, .lv-table-wrap) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .shell .content :is(button, .button, input, select) { min-height: 40px; }
+}
+
+/* Old glass trims (gold top line, cream tints) are switched off on HR / Admin pages */
+.shell .content :is(.panel, .card, .profile-box)::after, .shell .content :is(.panel, .card, .profile-box)::before { display: none !important; }
+/* 201 profile: navy header band, white info and section cards, navy section bars */
+.shell .content .hr-profile-head { background: var(--cb-band) !important; border: 0 !important; color: #fff !important; box-shadow: 0 12px 28px -16px rgb(8 45 112 / .55) !important; }
+.shell .content .hr-profile-head :is(h1, h2) { color: #fff !important; }
+.shell .content .hr-profile-head :is(p, .sub) { color: #D6E2FA !important; }
+.shell .content .hr-profile-head .hr-avatar { background: #fff !important; color: var(--cb-navy) !important; border: 3px solid rgb(255 255 255 / .5) !important; }
+.shell .content .pf-btn { background: #fff !important; color: var(--cb-navy) !important; border: 1px solid #fff !important; }
+.shell .content .pf-btn.pf-btn-red { background: var(--cb-red-grad) !important; color: #fff !important; border: 0 !important; }
+.shell .content .pf-btn svg { color: currentColor !important; }
+.shell .content :is(.info-card, .overview-stat, .profile-card, .hr-tab-body > section) { background: var(--cb-surface) !important; border: 1px solid var(--cb-line) !important; box-shadow: var(--cb-shadow) !important; }
+.shell .content .info-card :is(strong) { color: var(--cb-navy) !important; }
+.shell .content .info-card small { color: var(--cb-ink-2) !important; }
+.shell .content :is(.info-icon) { background: var(--cb-tint) !important; color: var(--cb-royal) !important; }
+.shell .content .info-icon svg { color: var(--cb-royal) !important; stroke: currentColor; }
+.shell .content :is(.profile-card-head, .profile-card > header) { background: linear-gradient(90deg, #082D70, #1555B8) !important; color: #fff !important; border: 0 !important; }
+.shell .content :is(.profile-card-head, .profile-card > header) :is(h2, h3, span, svg, small) { color: #fff !important; }
+.shell .content :is(.profile-card-head, .profile-card > header) button { background: #fff !important; color: var(--cb-navy) !important; border: 0 !important; }
+.shell .content .field-box, .shell .content .field-boxes > * { border-color: var(--cb-line) !important; }
+.shell .content .hr-tabs.profile-tab-grid button svg, .shell .content .hr-tabs.profile-tab-grid button span { color: inherit; }
+.shell .content .badge.ok, .shell .content .badge.green { background: var(--cb-ok-bg) !important; color: var(--cb-ok) !important; }
+/* Masterlist: selected row in light blue with a scarlet bar */
+.shell .content .ml-table tbody tr:is(.selected, .active, [aria-selected="true"]) > td { background-color: var(--cb-hover) !important; }
+.shell :is(.ds-motto, .mm-motto, .hd-motto) { text-shadow: 0 1px 2px rgb(8 24 60 / .9), 0 0 10px rgb(8 24 60 / .7); }
+/* The motto lines on the Data Sheet and Memos banners would sit on the diagonal and the Create button: the dashboard keeps it */
+.shell :is(.ds-motto, .mm-motto) { display: none !important; }
+/* Attendance → Monthly: period cards had too little room on laptops (dates broke into single letters) */
+.shell .content .am-period { background: #fff !important; border-color: var(--cb-line) !important; box-shadow: var(--cb-shadow) !important; }
+@media (max-width: 1600px) { .shell .content .am-sheet .am-top { grid-template-columns: 1fr; } .shell .content .am-period { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) !important; } }
+/* Corporate blue: selected / newest rows and the next-holiday card in blue, not cream */
+.shell .content .ml-table tr.selected, .shell .content .ml-table tbody tr.selected { background: #EAF2FF !important; box-shadow: inset 4px 0 0 var(--cb-scarlet) !important; }
+.shell .content .au-table tbody tr:first-child { background: #EAF2FF !important; }
+.shell .content .hl-top .hl-next { background: linear-gradient(180deg, #fff, #EEF4FF) !important; border-color: var(--cb-line) !important; border-left: 6px solid var(--cb-scarlet) !important; }
+.shell .content li.next { background: #EAF2FF !important; }
+/* Corporate blue: form sections inside HR / Admin windows (edit employee and others) */
+body:has(> #app > .shell) dialog.ef-dialog { background: var(--cb-page) !important; color: var(--cb-ink) !important; }
+body:has(> #app > .shell) #dialog .form-section-box { border-color: var(--cb-line) !important; box-shadow: var(--cb-shadow) !important; background: #fff !important; }
+body:has(> #app > .shell) #dialog .form-section-box > legend { background: linear-gradient(90deg, #E7F0FF, #F5F9FF) !important; color: var(--cb-navy) !important; border-bottom: 1px solid var(--cb-line); }
+body:has(> #app > .shell) dialog.ef-dialog .dialog-foot { background: #fff !important; border-top-color: var(--cb-line) !important; }
+body:has(> #app > .shell) dialog.ef-dialog .dialog-foot button[data-ef-cancel] { border-color: var(--cb-line) !important; color: var(--cb-navy) !important; }
+/* Corporate blue: rules version, account & access and new case windows (were cream / red) */
+body:has(> #app > .shell) #dialog :is(.rrd-nav, .acx-nav, .rrd-card, .acx-box) { border-color: var(--cb-line) !important; box-shadow: var(--cb-shadow) !important; }
+body:has(> #app > .shell) #dialog .rrd-title, body:has(> #app > .shell) #dialog .acx-box > summary { background: linear-gradient(90deg, #E7F0FF, #F5F9FF) !important; border-bottom-color: var(--cb-line) !important; color: var(--cb-navy) !important; }
+body:has(> #app > .shell) #dialog :is(.acx-box > summary .acc-icon, .acx-nav button .acc-icon) { background: #E3EDFF !important; }
+body:has(> #app > .shell) #dialog .acx-nav button { background: #fff !important; border-color: var(--cb-line) !important; color: var(--cb-ink) !important; }
+body:has(> #app > .shell) #dialog .acx-nav button:is(.on, .active, [aria-selected="true"], [aria-current]) { background: var(--cb-red-grad) !important; color: #fff !important; border-color: transparent !important; }
+body:has(> #app > .shell) #dialog :is(.rrd-grid, .acx-dialog) :is(input, select, textarea) { border-color: var(--cb-line) !important; }
+body:has(> #app > .shell) #dialog .rrd-tabs button { border-color: var(--cb-line) !important; border-radius: 999px !important; }
+body:has(> #app > .shell) #dialog .rrd-tabs button:is(.active, [aria-selected="true"]) { background: var(--cb-red-grad) !important; color: #fff !important; border-color: transparent !important; }
+body:has(> #app > .shell) #dialog :is(.rrd-table, .acx-box) table thead th { background: var(--cb-navy) !important; color: #fff !important; }
+body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !important; border: 1px solid var(--cb-line); }
+/* Phones: KPI cards never wider than the screen (icon stacks above the figure) */
+@media (max-width: 560px) {
+  .shell .content :is(.pr-cards, .ph-cards) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
+  .shell .content :is(.pr-card, .ph-card) { min-width: 0; flex-direction: column; align-items: flex-start !important; gap: 8px; padding: 12px !important; }
+  .shell .content :is(.pr-card, .ph-card) strong { font-size: 20px !important; overflow-wrap: anywhere; }
+}
+@media (max-width: 560px) {
+  .shell .content :is(input, select, textarea, label, .field) { max-width: 100%; min-width: 0; }
+  .shell .content :is(.lv-filters, .au-filters) { grid-template-columns: minmax(0, 1fr) !important; }
+  .shell .content :is(.au-cards, .rr-top) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
+  .shell .content :is(.au-card, .rr-card) { min-width: 0; }
+  .shell .content .rr-top > * { min-width: 0; overflow-wrap: anywhere; }
+  .shell .content .bir-add { max-width: 100%; white-space: normal; }
+  .shell .content .bn-search { width: 100%; }
+}
+@media (max-width: 560px) { .shell .content .panel-head:has(> .bir-add) { flex-wrap: wrap; } }
