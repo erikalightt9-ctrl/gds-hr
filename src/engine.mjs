@@ -555,6 +555,14 @@ export function calculatePayroll(state, start, end, pay13th = false, employeeIds
         const key = `${date}/${c}/${ot}/${night}`;
         const group = groups.get(key) || { date, c, ot, night, count: 0 }; group.count++; groups.set(key, group);
       });
+      // Holiday worked with "whole day after N hours" (drivers; Dec 3, 2026, HR): at least N hours = the whole scheduled
+      // day (e.g. 12 h) for the holiday pay and premium, as on an ordinary day (no undertime). Overtime is unchanged.
+      const holidayTopUp = wholeDay && kind !== 'ordinary' ? Math.max(0, normalHours * 60 - regularCounted) : 0;
+      if (holidayTopUp) {
+        const key = `${d}/${kind}/false/false`, group = groups.get(key) || { date: d, c: kind, ot: false, night: false, count: 0 };
+        groups.set(key, { ...group, count: group.count + holidayTopUp });
+        trace.push({ component: 'basic', side: 'earnings', amount: 0, formula: `Holiday ${d}: ${round(minutes.length / 60)} h worked (at least ${fullDayHours} h) = whole ${normalHours} h day; holiday pay on ${normalHours} h`, sourceKind: 'attendance', sourceId: record.id, date: d });
+      }
       if (belowBlock) trace.push({ component: 'regularOT', side: 'earnings', amount: 0, formula: `${belowBlock} min overtime not paid: overtime counts in whole 30-minute blocks`, sourceKind: 'attendance', sourceId: record.id, date: d });
       if (unfiledMinutes) trace.push({ component: 'regularOT', side: 'earnings', amount: 0, formula: `${round(unfiledMinutes / 60)} h after the schedule${approvedOTMinutes ? ` outside the approved overtime period or beyond the ${round(approvedOTMinutes / 60)} h approved` : ''} without approved overtime filing: not paid`, sourceKind: 'attendance', sourceId: record.id, date: d, quantity: round(unfiledMinutes / 60) });
       // Rest day worked with "whole day after N hours" (drivers; Dec 1, 2026, HR): at least N hours = 1 regular day at the
