@@ -104,7 +104,8 @@ export const REPORTS = {
       const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(chosen.month || '') ? chosen.month : localToday().slice(0, 7);
       const c = readSettings(store).company, report = monthlyContributions(store, month), rows = contributionRows(report, c.egovFee ?? 15);
       const ids = `SSS ID NO. ${c.sssEmployerNo || '—'} | PHIC ID NO. ${c.philhealthEmployerNo || '—'} | HDMF ID NO. ${c.pagibigEmployerNo || '—'}`;
-      const status = report.recorded ? 'Recorded remittance' : report.draft ? 'Includes unposted (draft) payroll' : 'From posted payroll';
+      const next = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1)).toISOString().slice(0, 7);
+      const status = `Payroll period ${MONTH_NAME(month)} · processed ${MONTH_NAME(next)} · ${report.recorded ? 'Recorded remittance' : report.draft ? 'Includes unposted (draft) payroll' : 'From posted payroll'}`;
       store.log(actor, 'export', 'report', 'gov-contributions', null, { format, month, rows: report.people.length });
       const filename = `gds-hr-government-contributions-${month}.${format}`;
       return format === 'xlsx'

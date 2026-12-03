@@ -5573,3 +5573,9 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 }
 @media (min-width: 1101px) { .shell .content .payroll-computation .scroll-table > table tbody td:nth-child(6), .shell .content .payroll-computation .scroll-table > table tbody td:nth-child(6) * { white-space: normal !important; overflow-wrap: anywhere; word-break: break-word; } }
 @media (min-width: 1101px) { .shell .content .payroll-computation .scroll-table:has(> table [data-payroll-employee]) { max-height: none !important; overflow-y: visible !important; } .shell .content .payroll-computation .scroll-table > table tbody td:nth-child(6) { max-width: 160px; } }
+
+/* Government Contributions (Dec 3, 2026): the picker is the processing month; the figures are the preceding month's payroll. */
+.gc-tools .gc-proc { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #13265c; }
+.gc-tools .gc-period { font-size: 13px; color: #4a5a7d; }
+.gc-tools .gc-period b { color: #082d70; }
+.gc-title .gc-proc-note { margin-left: 8px; font-size: 12px; font-weight: 600; color: #6b7a99; text-transform: none; }
