@@ -5221,3 +5221,71 @@ dialog.dpp-dialog { width: min(820px, 96vw); max-width: 820px; }
 .atr .at-tabs button::before { width: 20px; height: 20px; }
 .atr .at-tabs { gap: 6px; }
 .atr .at-tabs button { flex: 1 1 auto; justify-content: center; padding: 10px 11px !important; }
+/* Live Attendance: all seven count cards in one row on computers (Dec 3, 2026, HR) */
+@media (min-width: 1101px) {
+  .lv .lv-cards { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+  .lv .lv-card { gap: 10px; padding: 12px; min-width: 0; }
+  .lv .lv-card-ico { width: 40px; height: 40px; }
+  .lv .lv-card strong { font-size: 22px; }
+  .lv .lv-card small { display: block; font-size: 12.5px; line-height: 1.25; }
+}
+/* Review Attendance Explanation window (Dec 3, 2026 design; portal.js reviewExplanation, .erv-dialog) */
+dialog.erv-dialog { width: min(1040px, calc(100vw - 24px)); max-width: none; padding: 0; border: 0; border-radius: 26px; overflow: hidden; background: #f6f8fd; box-shadow: 0 30px 80px rgba(10, 25, 70, .35); }
+.erv-dialog .dialog-head { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 22px 28px !important; border: 0; color: #fff;
+  background: linear-gradient(115deg, transparent 72%, #e11d2a 72%, #e11d2a 76%, #fff 76%, #fff 79%, #dfe6f5 79%) , #0e2a63; }
+.erv-dialog .dialog-head h2 { display: grid; grid-template-columns: auto 1fr; column-gap: 22px; align-items: center; margin: 0; color: #fff; font-size: 28px; font-weight: 800; line-height: 1.15; }
+.erv-dialog .dialog-head h2 small { grid-column: 2; font-size: 15px; font-weight: 500; color: #dfe7fb; }
+.erv-dialog .erv-head-ico { grid-row: span 2; width: 58px; height: 58px; padding-right: 22px; border-right: 2px solid rgba(255,255,255,.45); color: #fff; box-sizing: content-box; }
+.erv-dialog .dialog-head [data-close] { position: relative; z-index: 1; width: 46px; height: 46px; border-radius: 50% !important; border: 0 !important; background: #fff !important; color: #14306e !important; font-size: 20px; font-weight: 700; box-shadow: 0 6px 16px rgba(0,0,0,.18); }
+.erv-dialog .erv-body { display: flex; flex-direction: column; gap: 18px; padding: 24px 28px 8px !important; }
+.erv-dialog .erv-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 20px; align-items: start; }
+.erv-dialog .erv-card { border: 1px solid #e1e7f4; border-radius: 18px; background: #f1f4fb; box-shadow: 0 6px 18px rgba(20, 48, 110, .07); overflow: hidden; }
+.erv-dialog .erv-card header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; color: #14244d; font-size: 18px; }
+.erv-dialog .erv-avatar { width: 40px; height: 40px; padding: 8px; border-radius: 50%; background: #dbe5fb; color: #1f4fb8; fill: #1f4fb8; box-sizing: content-box; margin-right: 6px; }
+.erv-dialog .erv-dot { color: #14244d; }
+.erv-dialog .erv-status { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 6px 12px; border: 1px solid #f2c46b; border-radius: 999px; background: #fff3d6; color: #8a5a00; font-size: 13px; font-weight: 600; }
+.erv-dialog .erv-status svg { width: 16px; height: 16px; }
+.erv-dialog .erv-quote { display: flex; gap: 14px; margin: 0 14px 14px; padding: 16px 18px; border-left: 4px solid #1f4fb8; border-radius: 4px 12px 12px 4px; background: #fff; }
+.erv-dialog .erv-q { flex: none; width: 30px; height: 30px; color: #7f9ee6; }
+.erv-dialog .erv-quote p { margin: 0; color: #1d2b52; font-size: 16px; font-style: italic; line-height: 1.65; white-space: pre-wrap; }
+.erv-dialog .erv-card .expl-comment { margin: 0 14px 12px; }
+.erv-dialog .expl-day { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.erv-dialog .expl-day-cell { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid #e1e7f4; border-radius: 16px; background: #fff; box-shadow: 0 6px 16px rgba(20, 48, 110, .07); }
+.erv-dialog .expl-day-cell > svg { flex: none; width: 34px; height: 34px; color: #1f4fb8; }
+.erv-dialog .expl-day-cell small { display: block; color: #4b5a7c; font-size: 14px; }
+.erv-dialog .expl-day-cell strong { color: #14244d; font-size: 22px; font-weight: 800; }
+.erv-dialog .expl-day-cell.late > svg, .erv-dialog .expl-day-cell.late strong { color: #d11a2a; }
+.erv-dialog .erv-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; }
+.erv-dialog .erv-field { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.erv-dialog .erv-label { display: inline-flex; align-items: center; gap: 10px; color: #14306e; font-size: 17px; font-weight: 700; }
+.erv-dialog .erv-label svg { width: 26px; height: 26px; color: #1f4fb8; }
+.erv-dialog .erv-label b { color: #e11d2a; }
+.erv-dialog .erv-select { position: relative; display: block; }
+.erv-dialog .erv-sel-ico { position: absolute; left: 14px; top: 50%; width: 26px; height: 26px; margin-top: -13px; color: #1f4fb8; pointer-events: none; }
+.erv-dialog .erv-field select, .erv-dialog .erv-field input, .erv-dialog .erv-field textarea { width: 100%; min-height: 54px; padding: 12px 16px; border: 1.5px solid #1f3f8f; border-radius: 12px; background: #fff; color: #14244d; font-size: 15px; box-sizing: border-box; }
+.erv-dialog .erv-select select { padding-left: 52px; }
+.erv-dialog .erv-field textarea { min-height: 96px; border-color: #c9d4ec; resize: vertical; }
+.erv-dialog .erv-field textarea::placeholder { color: #8a97b5; font-style: italic; }
+.erv-dialog .dialog-foot { display: flex; justify-content: flex-end; gap: 14px; margin: 8px 28px 0; padding: 18px 0 24px !important; border-top: 1px solid #dfe5f2; background: transparent; }
+.erv-dialog .dialog-foot button { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 28px; border-radius: 12px; font-size: 17px; font-weight: 700; }
+.erv-dialog .dialog-foot button svg { width: 22px; height: 22px; }
+.erv-dialog .dialog-foot [data-close] { border: 1.5px solid #1f3f8f !important; background: #fff !important; color: #14306e !important; }
+.erv-dialog .dialog-foot .primary { border: 0; background: linear-gradient(180deg, #ef2532, #d0101d); color: #fff; box-shadow: 0 8px 18px rgba(225, 29, 42, .3); }
+@media (max-width: 760px) {
+  .erv-dialog .erv-top, .erv-dialog .erv-row { grid-template-columns: 1fr; }
+  .erv-dialog .dialog-head { padding: 16px 18px !important; background: #0e2a63; }
+  .erv-dialog .dialog-head h2 { font-size: 20px; column-gap: 12px; }
+  .erv-dialog .dialog-head h2 small { font-size: 13px; }
+  .erv-dialog .erv-head-ico { width: 36px; height: 36px; padding-right: 12px; }
+  .erv-dialog .erv-body { padding: 16px !important; }
+  .erv-dialog .dialog-foot { margin: 8px 16px 0; }
+  .erv-dialog .dialog-foot button { padding: 0 18px; }
+}
+.erv-dialog .erv-what { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+dialog.erv-dialog[open] { display: flex; flex-direction: column; max-height: calc(100dvh - 24px); }
+.erv-dialog #explanation-review { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.erv-dialog .erv-body { flex: 1; min-height: 0; overflow-y: auto; }
+.erv-dialog .dialog-foot { position: static; flex: none; }
+@media (max-width: 760px) { .erv-dialog .erv-card header { font-size: 16px; } .erv-dialog .expl-day-cell strong { font-size: 18px; } .erv-dialog .expl-day-cell > svg { width: 26px; height: 26px; } }
+/* Late explanation before time out (Dec 3, 2026) */
+#late-explain .form-error { color: #b3261e; font-weight: 600; margin: 4px 0 0; }

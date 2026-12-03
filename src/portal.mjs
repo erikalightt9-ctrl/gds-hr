@@ -12,7 +12,7 @@ import { getDocument } from './profiles.mjs';
 import { networkStatus, inOfficeArea } from './office-network.mjs';
 import { cachedAddress, reverseGeocode, DEFAULT_ACCURACY_LIMIT } from './geocode.mjs';
 import { lateBy, graceFor } from './late-incidents.mjs';
-import { explanationsDue, EXPLAIN_AFTER_MINUTES, explainFrom } from './late-explanations.mjs';
+import { explanationsDue, EXPLAIN_AFTER_MINUTES, explainFrom, lateOn } from './late-explanations.mjs';
 import { payDateFor, payslipReleased, manilaNow } from './paydays.mjs';
 import { reasonsFor } from './live-reasons.mjs';
 import { leaveReference, approvedTimeIn } from './attendance-requests.mjs';
@@ -126,6 +126,14 @@ export function overtimeReasonNeeded(store, state, employee, workplace, workDate
     && store.db.prepare("SELECT data FROM overtime_requests WHERE employee_id=? AND date=?").all(employee.id, workDate).some(r => ['pending', 'approved'].includes(JSON.parse(r.data).status));
   return filed ? null : { end: s.end, message: `${OT_REASON_PREFIX} your time out at ${ampm(time)} is more than 1 hour after your scheduled time out (${ampm(s.end)}). Say what the overtime work was for.` };
 }
+// Explain before time out (Dec 3, 2026, HR): from EXPLAIN_BEFORE_OUT_FROM, a late time in that needs an explanation
+// (15+ minutes after the day's scheduled start) must be explained before the employee can time out. The message
+// carries the date ([YYYY-MM-DD]) so the phone can open the explanation form for it. Earlier dates are not blocking.
+export const LATE_EXPLAIN_PREFIX = 'Late explanation:', EXPLAIN_BEFORE_OUT_FROM = '2026-12-03';
+export function lateExplanationOwed(store, state, employeeId) {
+  const owed = explanationsDue(store, state, { employeeId }).filter(d => d.date >= EXPLAIN_BEFORE_OUT_FROM).sort((a, b) => a.date.localeCompare(b.date))[0];
+  return owed ? { ...owed, message: `${LATE_EXPLAIN_PREFIX} [${owed.date}] your time in at ${ampm(owed.timeIn)} on ${owed.date} was ${owed.lateMinutes} minutes after your schedule (${ampm(owed.scheduledIn)}). Send your explanation first, then time out.` } : null;
+}
 export function punch(store, actor, input, now = new Date(), { ip = '', userAgent = '' } = {}) {
   const employee = ownEmployee(store, actor), value = clockSchema.parse(input);
   if (remittanceOnlyIds(store).has(employee.id)) throw new AppError('This account does not use time in / out.');
@@ -173,6 +181,8 @@ export function punch(store, actor, input, now = new Date(), { ip = '', userAgen
     const workDate = clockIn?.workDate || day;
     const flexReason = flexibleReasonNeeded(employee, workplace, workDate, value.kind, local(now).slice(11, 16));
     if (flexReason && value.mode !== 'outside' && value.reason.length < 5) throw new AppError(`${FLEX_REASON_PREFIX} ${flexReason}. Give the reason (for example the event and its call time).`);
+    const lateOwed = value.kind === 'out' ? lateExplanationOwed(store, state, employee.id) : null;
+    if (lateOwed) throw new AppError(lateOwed.message, 409);
     const otNeed = value.kind === 'out' ? overtimeReasonNeeded(store, state, employee, workplace, workDate, day, local(now).slice(11, 16)) : null;
     if (otNeed && value.overtimeReason.length < 5) throw new AppError(otNeed.message);
     if (otNeed) overtimeFiling = { date: workDate, startTime: otNeed.end, endTime: local(now).slice(11, 16), reason: value.overtimeReason };
@@ -198,7 +208,7 @@ export function punch(store, actor, input, now = new Date(), { ip = '', userAgen
       store.log(actor, 'extend-from-clock', 'attendance', record.id, record, updated);
     } else if (clockIn) {
       if (state.attendance.some(a => a.employeeId === employee.id && a.date === workDate)) throw new AppError('HR has already entered a record for this day. Ask HR to reconcile it.');
-      const approvedExplanation = rows(store, 'attendance_explanations', employee.id).find(e => e.date === workDate && e.status === 'approved');
+      const approvedExplanation = rows(store, 'attendance_explanations', employee.id).find(e => e.date === workDate && e.status === 'approved' && !(e.autoApproved && !e.hrReviewedAt));
       const hrTimeIn = approvedTimeIn(store, employee.id, workDate);   // an approved correction of this day's time in
       const record = schemas.attendance.parse({ id: `clock-${clockIn.id}`, employeeId: employee.id, date: workDate, status: 'present', scheduledIn: (s => (s.flexible ? clockIn.time : s.start))(scheduleOn(employee, profileOf(state, employee.id, 'attendance'), workDate)), timeIn: hrTimeIn?.time || clockIn.time, timeOut: event.time, endNextDay: day !== workDate, breaks: [], approved: false, offsetMinutes: approvedExplanation?.approvedOffset || 0, exception: false, explanation: hrTimeIn?.label || approvedExplanation?.explanation || 'Employee clock events: HR must review exact unpaid breaks and approve.', holidayEligible: false });
       attendanceMinutes(record);
@@ -359,6 +369,18 @@ export function cancelLeave(store, actor, id) {
     const before = structuredClone(leave); leave.status = 'cancelled'; state.version++; store.write(state); store.log(actor, 'cancel', 'leaves', id, before, leave); return leave;
   });
 }
+export const AUTO_NOTE = 'Accepted automatically: late confirmed. Offset = recorded late minutes, for the record only (the late time is not excused or paid).';
+// The late minutes recorded for a day: the attendance record's time in against the start it was recorded with, else
+// today's open time in against the day's schedule. Null when there is no time in (or the day is flexible).
+export function recordedLate(store, employee, date) {
+  const state = store.read();
+  const record = state.attendance.find(a => a.employeeId === employee.id && a.date === date && a.status === 'present' && a.timeIn);
+  const open = record ? null : (state.openClockIns || []).find(o => o.employeeId === employee.id && o.workDate === date);
+  const timeIn = record?.timeIn || open?.time;
+  if (!timeIn) return null;
+  const late = lateOn(state, employee, date, timeIn, record?.scheduledIn || '');
+  return late ? { ...late, timeIn } : null;
+}
 export function submitExplanation(store, actor, input) {
   const employee = ownEmployee(store, actor);
   const value = z.object({ date, reason: note, explanation: note, requestedOffset: z.number().int().min(0).max(1440), documentId }).strict().parse(input);
@@ -366,10 +388,21 @@ export function submitExplanation(store, actor, input) {
   return store.transaction(() => {
     if (rows(store, 'attendance_explanations', employee.id).some(e => e.date === value.date && e.status !== 'rejected')) throw new AppError('An explanation already exists for this day.');
     if (value.date < explainFrom(store)) throw new AppError('No explanation is needed for this date: the requirement is waived for late arrivals from January 1 to October 31, 2026.');
-    const explanation = { ...value, id: randomUUID(), employeeId: employee.id, submittedAt: new Date().toISOString(), status: 'pending', approvedOffset: 0 };
+    const submitted = { ...value, id: randomUUID(), employeeId: employee.id, submittedAt: new Date().toISOString(), status: 'pending', approvedOffset: 0 };
+    // Automatic acceptance (Dec 3, 2026, HR): the explanation is accepted as Late confirmed at once, with an offset equal to
+    // the late minutes recorded for that day (attendance record, else today's open time in; never the employee's figure).
+    // The offset is for the record only: it is not written to the attendance record, so the lateness stays and a late of
+    // the grace threshold (15 min) or more is still deducted by payroll exactly once. No time in on record: HR reviews it.
+    const late = recordedLate(store, employee, value.date);
+    const explanation = late ? { ...submitted, status: 'approved', outcome: 'confirmed', approvedOffset: late.lateMinutes, scheduledIn: late.scheduledIn, timeIn: late.timeIn, lateMinutes: late.lateMinutes, autoApproved: true, reviewedBy: 'system', reviewedAt: submitted.submittedAt, note: AUTO_NOTE } : submitted;
     store.db.prepare('INSERT INTO attendance_explanations VALUES(?,?,?)').run(explanation.id, employee.id, JSON.stringify(explanation));
-    store.notify(null, `${employee.id} ${employee.name}: submitted an attendance explanation for ${value.date}. Review it in Attendance → Explanations.`);
-    store.log(actor, 'submit', 'explanations', explanation.id, null, explanation); return explanation;
+    store.log(actor, 'submit', 'explanations', explanation.id, null, submitted);
+    if (late) {
+      store.log({ username: 'system', role: 'system' }, 'auto-approve', 'explanations', explanation.id, submitted, explanation);
+      store.notify(employee.id, `Your attendance explanation for ${value.date} was accepted: Late confirmed (${late.lateMinutes} min late, offset ${late.lateMinutes} min for the record). ${late.lateMinutes >= EXPLAIN_AFTER_MINUTES ? 'The late time is still deducted from your pay.' : 'Late under 15 minutes follows the grace period.'}`);
+      store.notify(null, `${employee.id} ${employee.name}: attendance explanation for ${value.date} accepted automatically (Late confirmed, ${late.lateMinutes} min). HR can change it in Attendance → Reviewed.`);
+    } else store.notify(null, `${employee.id} ${employee.name}: submitted an attendance explanation for ${value.date} (no time in on record, so it was not accepted automatically). Review it in Attendance → Explanations.`);
+    return explanation;
   });
 }
 export function reviewExplanation(store, actor, id, input) {
@@ -382,12 +415,13 @@ export function reviewExplanation(store, actor, id, input) {
     if (!row) throw new AppError('Explanation not found.', 404);
     const before = JSON.parse(row.data);
     if (before.status === 'returned') throw new AppError('This explanation was sent back to the employee and is waiting for the employee to reply.');
-    if (before.status !== 'pending') throw new AppError('This explanation was already reviewed.');
+    const correcting = before.status === 'approved' && before.autoApproved && !before.hrReviewedAt;
+    if (before.status !== 'pending' && !correcting) throw new AppError('This explanation was already reviewed.');
     // HR may approve any offset (up to a day), also when the employee asked for none.
     const state = store.read(), record = state.attendance.find(a => a.employeeId === before.employeeId && a.date === before.date);
     if (state.runs.some(r => r.start <= before.date && r.end >= before.date && r.rows.some(a => a.employeeId === before.employeeId))) throw new AppError('Attendance belongs to posted payroll; use a later authorized adjustment.');
     const excused = value.status === 'approved' && value.outcome === 'excused';
-    const after = { ...before, ...value, outcome: value.status === 'approved' ? value.outcome : '', approvedOffset: value.status === 'approved' && !excused ? value.approvedOffset : 0, reviewedBy: actor.username, reviewedAt: new Date().toISOString() };
+    const after = { ...before, ...value, outcome: value.status === 'approved' ? value.outcome : '', approvedOffset: value.status === 'approved' && !excused ? value.approvedOffset : 0, reviewedBy: actor.username, reviewedAt: new Date().toISOString(), ...(before.autoApproved ? { hrReviewedAt: new Date().toISOString(), hrReviewedBy: actor.username, automaticDecision: { outcome: before.outcome, approvedOffset: before.approvedOffset, at: before.reviewedAt } } : {}) };
     if (record && after.status === 'approved') {
       const previous = structuredClone(record); record.offsetMinutes = after.approvedOffset; record.explanation = after.explanation; record.approved = false; if (excused) record.exception = true;
       const correction = { reason: value.note, correctedBy: actor.username, approver: actor.username, at: after.reviewedAt, before: previous, after: record };
