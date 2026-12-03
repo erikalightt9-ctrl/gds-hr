@@ -5600,3 +5600,6 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 .ota-rem-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: normal; text-align: left; }
 .ota-table td.ota-state { white-space: normal !important; max-width: 220px; }
 .ota-table td.ota-state small, .ota-table td.ota-state .ota-flag { display: block; white-space: normal; overflow-wrap: anywhere; }
+
+/* Government Contributions: the long headings wrap onto two lines so their columns stay narrow (Dec 3, 2026). */
+.gc-panel table thead th:nth-child(2), .gc-panel table thead th:nth-child(5), .gc-panel table thead th:nth-child(11) { width: 1%; min-width: 96px; white-space: nowrap !important; line-height: 1.25; }
