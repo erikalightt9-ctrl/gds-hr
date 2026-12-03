@@ -5,6 +5,7 @@ import { calculatePayroll, ruleOn, contributionShares, activeContributionSetting
 import { permit } from './service.mjs';
 import { recordedMonth } from './contribution-history.mjs';
 import { applyMonthEdits } from './contribution-month.mjs';
+import { cutoffRows } from './cutoff-rows.mjs';
 import { confirmedMonth, confirmationInfo, confirmMonth } from './contribution-confirm.mjs';
 
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -40,9 +41,10 @@ export function monthlyContributions(store, month, { live = false } = {}) {
   const byEmployee = new Map();
   let draft = false;
   for (const [start, end] of periods) {
-    const posted = state.runs.find(r => r.status === 'posted' && r.start === start && r.end === end);
-    if (!posted) draft = true;
-    const rows = posted ? posted.rows : calculatePayroll({ ...state, asOf: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()) }, start, end).rows;
+    // Every posted run of the cutoff (held employees are posted later in their own run); not yet posted = draft.
+    const part = cutoffRows(state, start, end, () => calculatePayroll({ ...state, asOf: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()) }, start, end).rows);
+    if (part.draft) draft = true;
+    const rows = part.rows;
     for (const row of rows) {
       const t = byEmployee.get(row.employeeId) || { employeeId: row.employeeId, name: row.employeeName, sssBasis: 0, phBasis: 0, sssEE: 0, sssER: 0, phEE: 0, phER: 0, piEE: 0, piER: 0, sssLoan: 0, piLoan: 0 };
       const d = row.deductions, er = row.employer || {};
