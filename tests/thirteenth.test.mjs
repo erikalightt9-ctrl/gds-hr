@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../src/store.mjs';
-import { preview, postPayroll } from '../src/service.mjs';
+import { preview, postPayroll, withholdFromRelease } from '../src/service.mjs';
 import { savePriorEarnings, saveThirteenthOverrides, thirteenthLedger, computeFinalPay, finalPayOverview, thirteenthOverview } from '../src/thirteenth.mjs';
 import { dates, isRest, monthWorkdays } from '../src/engine.mjs';
 import { completeState, admin } from './helpers.mjs';
@@ -133,5 +133,12 @@ test('final pay: a finalized payroll paid after the last day is paid with the fi
     const s2 = store.read(); s2.runs = s2.runs.map(x => x.status === 'posted' && x.start === '2026-09-01' ? { ...x, releasedAt: '2026-09-16T08:00:00.000Z', release: { date: '2026-09-16', reference: 'BDO batch 1', by: 'admin', at: '2026-09-16T08:00:00.000Z' } } : x); store.write(s2);
     const released = computeFinalPay(store, payroll, { employeeId: 'EMP-001', separationDate: '2026-09-15' });
     assert.ok(!released.items.some(i => i.label.startsWith('Unpaid salary 2026-09-01')), 'released payroll is already paid');
+    // Employee left out of that release: the cutoff is still paid with the final pay.
+    const runId = store.read().runs.find(x => x.status === 'posted' && x.start === '2026-09-01').id;
+    assert.throws(() => withholdFromRelease(store, admin, runId, { employeeIds: ['EMP-001'], reason: '' }), /reason/);
+    withholdFromRelease(store, admin, runId, { employeeIds: ['EMP-001'], reason: 'Held for final pay' });
+    const held = computeFinalPay(store, payroll, { employeeId: 'EMP-001', separationDate: '2026-09-15' });
+    const item = held.items.find(i => i.label.startsWith('Unpaid salary 2026-09-01'));
+    assert.ok(item && /not paid in the salary release/.test(item.basis || item.note || JSON.stringify(item)), 'withheld cutoff is paid in the final pay');
   } finally { store.close(); }
 });
