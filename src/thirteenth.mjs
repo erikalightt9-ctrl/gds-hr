@@ -131,9 +131,11 @@ export function computeFinalPay(store, actor, input) {
   const days = v.unpaidDays ?? workdays, unpaidSalary = r2(v.unpaidDays === null && !pay.dailyRate && e.monthlySalary ? unpaidDates.reduce((s, d) => s + monthlyDailyRate(e, d), 0) : days * daily);
   // Finalized payroll whose salary day falls after the last day was not received before leaving: it is paid with the final pay (net, as on the payslip).
   // A payroll whose salary release is recorded (or confirmed paid) was already paid to the employee and is not paid again (Dec 4, 2026, HR).
-  for (const r of state.runs.filter(r => r.status === 'posted' && payDateFor(r.start, r.end) > v.separationDate && !r.releasedAt && !r.release && !r.paymentConfirmed).sort((a, b) => a.start.localeCompare(b.start))) {
+  // An employee left out of a recorded release (run.withheld) was not paid by it, so that cutoff is still paid here.
+  const withheld = r => (r.withheld || []).some(w => w.employeeId === e.id);
+  for (const r of state.runs.filter(r => r.status === 'posted' && payDateFor(r.start, r.end) > v.separationDate && ((!r.releasedAt && !r.release && !r.paymentConfirmed) || withheld(r))).sort((a, b) => a.start.localeCompare(b.start))) {
     const row = r.rows.find(x => x.employeeId === e.id);
-    if (row) add('earnings', `Unpaid salary ${r.start} to ${r.end}`, row.net, `Finalized payroll (net pay on the payslip), salary day ${payDateFor(r.start, r.end)} is after the last day; pay it with the final pay, not separately`);
+    if (row) add('earnings', `Unpaid salary ${r.start} to ${r.end}`, row.net, withheld(r) ? `Finalized payroll (net pay on the payslip), not paid in the salary release of this cutoff; pay it with the final pay` : `Finalized payroll (net pay on the payslip), salary day ${payDateFor(r.start, r.end)} is after the last day; pay it with the final pay, not separately`);
   }
   add('earnings', 'Unpaid salary', unpaidSalary, `${days} day${days === 1 ? '' : 's'} × ${new Set(unpaidDates.map(d => d.slice(0, 7))).size > 1 && v.unpaidDays === null && !pay.dailyRate ? 'each month’s daily rate (salary ÷ that month’s working days)' : `${daily} daily rate`} (${from} to ${v.separationDate}${v.unpaidDays !== null ? ', days entered by HR' : `, ${workdays} scheduled workdays`}; paid through ${paidThrough || 'none recorded'})`);
 

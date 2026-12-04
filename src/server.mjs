@@ -23,7 +23,7 @@ import { publicBranding, readSettings } from './hr201.mjs';
 import { LEGACY_WORKSPACE } from './roles.mjs';
 import { inspectImport, previewImport, commitImport } from './attendance-import.mjs';
 import { contributionReview, submitContributionChange, reviewContributionChange, calculateContributions } from './contribution-basis.mjs';
-import { saveRecord, deleteRecord, preview, postPayroll, AppError, permit, entityRoles, reviewLeave, reversePayroll, releasePayslips } from './service.mjs';
+import { saveRecord, deleteRecord, preview, postPayroll, AppError, permit, entityRoles, reviewLeave, reversePayroll, releasePayslips, withholdFromRelease } from './service.mjs';
 import { decideLoanApplication, releaseLoan, loanDashboard, setLoanSkips, setLoanSchedule, loanApplicationRecord } from './loans.mjs';
 import { renderLoanApplicationPdf } from './loan-pdf.mjs';
 import { overtimeQueue, decideOvertime, fileOvertime } from './overtime.mjs';
@@ -254,7 +254,7 @@ export function createApp({ store, origin, setupToken, demo = false, mailer = nu
         }
       }
       // The service account (integrations such as the AI assistant) reads only: changes and approvals need a named person.
-      if (auth.user.finance && mutation && !['/api/logout', '/api/password', '/api/me/mfa'].includes(pathname) && !pathname.startsWith('/api/me/') && !/\/release$|\/settle$|\/confirm$|^\/api\/benefits\/(remittances$|allowances\/[a-f0-9-]+\/payments$)/.test(pathname)) throw new AppError('The Finance / Releasing Officer records releases and payment references; other changes are made by HR or Payroll.', 403);
+      if (auth.user.finance && mutation && !['/api/logout', '/api/password', '/api/me/mfa'].includes(pathname) && !pathname.startsWith('/api/me/') && !/\/release$|\/withheld$|\/settle$|\/confirm$|^\/api\/benefits\/(remittances$|allowances\/[a-f0-9-]+\/payments$)/.test(pathname)) throw new AppError('The Finance / Releasing Officer records releases and payment references; other changes are made by HR or Payroll.', 403);
       if (auth.user.service && mutation && !['/api/logout', '/api/password'].includes(pathname)) throw new AppError('The service account is read-only. Changes and approvals must be made with a named person\'s account.', 403);
       if (auth.user.role === 'employee' && req.method === 'POST') selfNotice = { pathname, employeeId: auth.user.employeeId };
       // A default password must be replaced before anything else can be used.
@@ -490,6 +490,8 @@ export function createApp({ store, origin, setupToken, demo = false, mailer = nu
       if (loanSchedule && req.method === 'POST') { send(200, setLoanSchedule(store, auth.user, loanSchedule[1], await readBody(req))); return; }
       const releaseRun = pathname.match(/^\/api\/runs\/([a-f0-9-]+)\/release$/);
       if (releaseRun && req.method === 'POST') { send(200, releasePayslips(store, auth.user, releaseRun[1], await readBody(req))); return; }
+      const withheldRun = pathname.match(/^\/api\/runs\/([a-f0-9-]+)\/withheld$/);
+      if (withheldRun && req.method === 'POST') { send(200, withholdFromRelease(store, auth.user, withheldRun[1], await readBody(req))); return; }
       const reverseRun = pathname.match(/^\/api\/runs\/([a-f0-9-]+)\/reverse$/);
       if (reverseRun && req.method === 'POST') { send(200, reversePayroll(store, auth.user, reverseRun[1], await readBody(req))); return; }
       if (pathname === '/api/backups/status' && req.method === 'GET') { permit(auth.user, ['admin']); send(200, backupStatus(store)); return; }

@@ -206,6 +206,25 @@ export function releasePayslips(store, actor, runId, input = {}) {
     return { id: run.id, releasedAt: run.releasedAt, releasedBy: run.releasedBy, employees: run.rows.length, notified };
   });
 }
+// Record that some employees of a released payroll were not paid in that release (e.g. pay held for final pay).
+// The list is kept on the run (withheld); final pay then still pays that cutoff. No notice is sent to the employee.
+export function withholdFromRelease(store, actor, runId, input = {}) {
+  if (!(actor.finance || actor.role === 'admin')) throw new AppError('You do not have permission for this action. The Finance / Releasing Officer or the System Administrator records the salary release.', 403);
+  const ids = [...new Set((Array.isArray(input.employeeIds) ? input.employeeIds : []).map(String))], reason = String(input.reason || '').trim().slice(0, 300);
+  if (reason.length < 5) throw new AppError('Give the reason these employees were not paid in this release.');
+  return store.transaction(() => {
+    const state = store.read(), run = state.runs.find(r => r.id === runId);
+    if (!run) throw new AppError('Payroll not found.', 404);
+    if (run.status !== 'posted') throw new AppError('Only a finalized payroll can have a salary release.');
+    const unknown = ids.filter(id => !run.rows.some(row => row.employeeId === id));
+    if (unknown.length) throw new AppError('These employees are not in this payroll: ' + unknown.join(', '));
+    const before = structuredClone(run.withheld || []), at = new Date().toISOString();
+    run.withheld = ids.map(id => before.find(w => w.employeeId === id) || { employeeId: id, reason, by: actor.username, at });
+    state.version++; store.write(state);
+    store.log(actor, 'withhold-from-release', 'runs', run.id, { withheld: before }, { withheld: run.withheld, reason });
+    return { id: run.id, withheld: run.withheld };
+  });
+}
 // Reverse a posted payroll: the run is kept (status "reversed") for the audit trail, its loan repayments are
 // undone so balances and remaining terms return to their pre-posting values, and the cutoff can be posted again.
 export function reversePayroll(store, actor, runId, input) {
