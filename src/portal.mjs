@@ -369,7 +369,6 @@ export function cancelLeave(store, actor, id) {
     const before = structuredClone(leave); leave.status = 'cancelled'; state.version++; store.write(state); store.log(actor, 'cancel', 'leaves', id, before, leave); return leave;
   });
 }
-export const AUTO_NOTE = 'Accepted automatically: late confirmed. Offset = recorded late minutes, for the record only (the late time is not excused or paid).';
 // The late minutes recorded for a day: the attendance record's time in against the start it was recorded with, else
 // today's open time in against the day's schedule. Null when there is no time in (or the day is flexible).
 export function recordedLate(store, employee, date) {
@@ -389,19 +388,13 @@ export function submitExplanation(store, actor, input) {
     if (rows(store, 'attendance_explanations', employee.id).some(e => e.date === value.date && e.status !== 'rejected')) throw new AppError('An explanation already exists for this day.');
     if (value.date < explainFrom(store)) throw new AppError('No explanation is needed for this date: the requirement is waived for late arrivals from January 1 to October 31, 2026.');
     const submitted = { ...value, id: randomUUID(), employeeId: employee.id, submittedAt: new Date().toISOString(), status: 'pending', approvedOffset: 0 };
-    // Automatic acceptance (Dec 3, 2026, HR): the explanation is accepted as Late confirmed at once, with an offset equal to
-    // the late minutes recorded for that day (attendance record, else today's open time in; never the employee's figure).
-    // The offset is for the record only: it is not written to the attendance record, so the lateness stays and a late of
-    // the grace threshold (15 min) or more is still deducted by payroll exactly once. No time in on record: HR reviews it.
+    // HR reviews every explanation (Dec 4, 2026, HR; replaces the automatic acceptance of Dec 3): it stays pending.
+    // The late minutes recorded for that day are kept on it for HR's reference only (no decision, no offset).
     const late = recordedLate(store, employee, value.date);
-    const explanation = late ? { ...submitted, status: 'approved', outcome: 'confirmed', approvedOffset: late.lateMinutes, scheduledIn: late.scheduledIn, timeIn: late.timeIn, lateMinutes: late.lateMinutes, autoApproved: true, reviewedBy: 'system', reviewedAt: submitted.submittedAt, note: AUTO_NOTE } : submitted;
+    const explanation = late ? { ...submitted, scheduledIn: late.scheduledIn, timeIn: late.timeIn, lateMinutes: late.lateMinutes } : submitted;
     store.db.prepare('INSERT INTO attendance_explanations VALUES(?,?,?)').run(explanation.id, employee.id, JSON.stringify(explanation));
-    store.log(actor, 'submit', 'explanations', explanation.id, null, submitted);
-    if (late) {
-      store.log({ username: 'system', role: 'system' }, 'auto-approve', 'explanations', explanation.id, submitted, explanation);
-      store.notify(employee.id, `Your attendance explanation for ${value.date} was accepted: Late confirmed (${late.lateMinutes} min late, offset ${late.lateMinutes} min for the record). ${late.lateMinutes >= EXPLAIN_AFTER_MINUTES ? 'The late time is still deducted from your pay.' : 'Late under 15 minutes follows the grace period.'}`);
-      store.notify(null, `${employee.id} ${employee.name}: attendance explanation for ${value.date} accepted automatically (Late confirmed, ${late.lateMinutes} min). HR can change it in Attendance → Reviewed.`);
-    } else store.notify(null, `${employee.id} ${employee.name}: submitted an attendance explanation for ${value.date} (no time in on record, so it was not accepted automatically). Review it in Attendance → Explanations.`);
+    store.log(actor, 'submit', 'explanations', explanation.id, null, explanation);
+    store.notify(null, `${employee.id} ${employee.name}: submitted an attendance explanation for ${value.date}${late ? ` (${late.lateMinutes} min late)` : ''}. Review it in Attendance → Explanations.`);
     return explanation;
   });
 }

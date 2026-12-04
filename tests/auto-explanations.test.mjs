@@ -5,8 +5,8 @@ import { punch, submitExplanation, reviewExplanation } from '../src/portal.mjs';
 import { preview } from '../src/service.mjs';
 import { completeState } from './helpers.mjs';
 
-// Dec 3, 2026 (HR): explanations are accepted automatically (Late confirmed) with an offset equal to the recorded late
-// minutes. The offset is for the record only: the lateness stays and 15 min or more is still deducted, once.
+// Dec 4, 2026 (HR): explanations are no longer accepted automatically; each one waits for HR review. The recorded late
+// minutes are kept on it for reference. Submitting changes nothing in pay: the lateness stays and is deducted once.
 function setup(attendance = []) {
   const store = new Store(':memory:'), s = completeState();
   s.loans = []; s.employees[0].restDays = [0]; s.employees[0].scheduleStart = '09:00';
@@ -20,13 +20,13 @@ const hr = { id: 'h', username: 'hr1', role: 'hr' };
 const explain = (date, requestedOffset = 0) => ({ date, reason: 'Traffic / transportation delay', explanation: 'Heavy traffic on EDSA.', requestedOffset });
 const lateOf = (store, date) => preview(store, '2026-11-01', '2026-11-30', false, ['EMP-001']).rows[0].late.find(l => l.date === date);
 
-test('submitted explanation is accepted at once with the offset = recorded late minutes (not the employee figure)', () => {
+test('submitted explanation waits for HR review (no automatic decision); recorded late minutes kept for reference', () => {
   const store = setup([['2026-11-25', '09:18', '18:00']]);
   try {
     const e = submitExplanation(store, worker, explain('2026-11-25', 60));
-    assert.deepEqual([e.status, e.outcome, e.approvedOffset, e.lateMinutes, e.autoApproved, e.reviewedBy], ['approved', 'confirmed', 18, 18, true, 'system']);
+    assert.deepEqual([e.status, e.approvedOffset, e.lateMinutes, !!e.autoApproved, e.reviewedBy], ['pending', 0, 18, false, undefined]);
     const audit = store.db.prepare("SELECT action FROM audit WHERE kind='explanations'").all().map(r => r.action);
-    assert.ok(audit.includes('submit') && audit.includes('auto-approve'));
+    assert.deepEqual(audit, ['submit']);
     assert.equal(store.read().attendance[0].offsetMinutes, 0, 'attendance record unchanged');
   } finally { store.close(); }
 });
@@ -44,26 +44,27 @@ test('the late time is still deducted in full and only once, also on dates when 
   }
 });
 
-test('explained before time out: the record built at time out carries no offset; under 15 min is accepted too', () => {
+test('explained before time out: still pending, the record built at time out carries no offset', () => {
   const store = setup();
   try {
     const at = hm => new Date(`2026-11-25T${hm}:00+08:00`), read = (kind, now) => ({ kind, requestId: crypto.randomUUID(), latitude: 14.55, longitude: 121.02, accuracy: 15, capturedAt: now.toISOString() });
     punch(store, worker, read('in', at('09:20')), at('09:20'));
     const e = submitExplanation(store, worker, explain('2026-11-25'));
-    assert.equal(e.approvedOffset, 20);
+    assert.deepEqual([e.status, e.approvedOffset, e.lateMinutes], ['pending', 0, 20]);
     punch(store, worker, read('out', at('18:00')), at('18:00'));
     assert.equal(store.read().attendance.find(a => a.date === '2026-11-25').offsetMinutes, 0);
     assert.equal(lateOf(store, '2026-11-25').deductibleMinutes, 20);
   } finally { store.close(); }
 });
 
-test('no time in on record: left for HR; HR can correct an automatic decision once, with a reason', () => {
+test('HR decides every explanation, with or without a time in on record', () => {
   const store = setup([['2026-11-24', '09:30', '18:00']]);
   try {
     assert.equal(submitExplanation(store, worker, explain('2026-11-23')).status, 'pending');
-    const auto = submitExplanation(store, worker, explain('2026-11-24'));
-    const changed = reviewExplanation(store, hr, auto.id, { status: 'rejected', outcome: 'confirmed', approvedOffset: 0, note: 'Wrong day on record' });
-    assert.deepEqual([changed.status, changed.hrReviewedBy, changed.automaticDecision.approvedOffset], ['rejected', 'hr1', 30]);
-    assert.throws(() => reviewExplanation(store, hr, auto.id, { status: 'approved', outcome: 'confirmed', approvedOffset: 0, note: 'again' }), /already reviewed/);
+    const e = submitExplanation(store, worker, explain('2026-11-24'));
+    assert.equal(e.status, 'pending');
+    const decided = reviewExplanation(store, hr, e.id, { status: 'approved', outcome: 'confirmed', approvedOffset: 0, note: 'Late confirmed' });
+    assert.deepEqual([decided.status, decided.outcome, decided.reviewedBy], ['approved', 'confirmed', 'hr1']);
+    assert.throws(() => reviewExplanation(store, hr, e.id, { status: 'rejected', outcome: 'confirmed', approvedOffset: 0, note: 'again' }), /already reviewed/);
   } finally { store.close(); }
 });
