@@ -65,7 +65,7 @@ export function recipientDetail(store, state, memo, version, row, today) {
   const due = dueDate(state, employee, version, row.assigned_at), views = events.filter(e => e.kind === 'viewed'), manual = events.find(e => e.kind === 'manual-ack');
   const clarifications = events.filter(e => e.kind === 'clarification').map(q => { const a = events.find(e => e.kind === 'answer' && e.questionId === q.id); return { id: q.id, question: q.question, askedAt: q.at, answer: a?.answer || '', answeredAt: a?.at || '', answeredBy: a?.by || '' }; });
   const status = recipientStatus(memo, version, row, events, due, today);
-  return { employeeId: row.employee_id, assignedAt: row.assigned_at, due, status, statusLabel: STATUS_LABELS[status], firstViewedAt: views[0]?.at || '', lastViewedAt: views.at(-1)?.at || '', acknowledgedAt: row.acknowledged_at, manual: manual ? { by: manual.by, note: manual.note, receivedOn: manual.receivedOn, evidenceId: manual.evidenceId, evidenceName: manual.evidenceName } : null, ackWording: events.find(e => e.kind === 'acknowledged')?.wording || (row.acknowledged_at && !manual ? ACK_WORDING : ''), lastReminderAt: events.filter(e => e.kind === 'reminded').at(-1)?.at || '', clarifications };
+  return { explanations: explanationsOf(events), employeeId: row.employee_id, assignedAt: row.assigned_at, due, status, statusLabel: STATUS_LABELS[status], firstViewedAt: views[0]?.at || '', lastViewedAt: views.at(-1)?.at || '', acknowledgedAt: row.acknowledged_at, manual: manual ? { by: manual.by, note: manual.note, receivedOn: manual.receivedOn, evidenceId: manual.evidenceId, evidenceName: manual.evidenceName } : null, ackWording: events.find(e => e.kind === 'acknowledged')?.wording || (row.acknowledged_at && !manual ? ACK_WORDING : ''), lastReminderAt: events.filter(e => e.kind === 'reminded').at(-1)?.at || '', clarifications };
 }
 
 const assignment = (store, memoId, version, employeeId) => store.db.prepare('SELECT * FROM memo_assignments WHERE memo_id=? AND version=? AND employee_id=?').get(memoId, version, employeeId);
@@ -107,6 +107,53 @@ export function answerClarification(store, actor, memoId, questionId, input) {
     store.notify(q.employee_id, `HR answered your question on memo ${v.reference}: ${answer.slice(0, 300)} — please acknowledge the memo once it is clear.`);
     return { ok: true };
   });
+}
+// Written explanations the employee sent on a memo (e.g. a Notice to Explain), oldest first.
+export const explanationsOf = events => events.filter(e => e.kind === 'explanation').map(e => ({ id: e.id, text: e.text, at: e.at, fileId: e.fileId || '', fileName: e.fileName || '' }));
+// The employee answers a memo in writing (Dec 4, 2026): text (10-5,000 characters) and an optional supporting file
+// (PDF, PNG or JPEG up to 10 MB). Only the latest issued version of a memo addressed to them; several may be sent.
+// HR is notified; the audit row keeps the reference only (never the text). It does not acknowledge the memo.
+const FILE_SCHEMA = z.object({ name: z.string().trim().min(1).max(180), mime: z.enum(['application/pdf', 'image/png', 'image/jpeg']), data: z.string().min(1).max(14000000) }).strict();
+export function sendExplanation(store, actor, memoId, version, input) {
+  permit(actor, ['employee']);
+  const v = z.object({ text: z.string().trim().min(10, 'Write your explanation (at least 10 characters).').max(5000, 'Keep the explanation under 5,000 characters.'), file: FILE_SCHEMA.nullable().optional() }).strict().parse(input);
+  const row = assignment(store, memoId, version, actor.employeeId);
+  if (!row) throw new AppError('This memo was not addressed to you.', 403);
+  const memo = readMemo(store, memoId), mv = memo.versions.find(x => x.version === version);
+  if (memo.status === 'archived' || memo.version !== version) throw new AppError('This memo was withdrawn or replaced. Open the latest version to answer it.');
+  const bytes = v.file ? Buffer.from(v.file.data, 'base64') : null;
+  if (bytes && (!bytes.length || bytes.length > 10 * 1024 * 1024 || !validFile(v.file.mime, bytes))) throw new AppError('Attach a PDF, PNG or JPEG file up to 10 MB.');
+  ensureTracking(store);
+  return store.transaction(() => {
+    const fileId = bytes ? randomUUID() : '';
+    if (bytes) store.db.prepare('INSERT INTO memo_evidence(id,memo_id,version,employee_id,name,mime,content) VALUES(?,?,?,?,?,?,?)').run(fileId, memoId, version, actor.employeeId, v.file.name, v.file.mime, bytes);
+    const id = addEvent(store, { memoId, version, employeeId: actor.employeeId, kind: 'explanation', by: actor.username, data: { text: v.text, fileId, fileName: bytes ? v.file.name : '' } });
+    store.log(actor, 'send-explanation', 'memos', memoId, null, { version, employeeId: actor.employeeId, reference: mv.reference, file: bytes ? v.file.name : '' });
+    const name = store.read().employees.find(e => e.id === actor.employeeId)?.name || actor.employeeId;
+    store.notify(null, `${name} sent an explanation on memo ${mv.reference}: ${mv.title}. Read it in Memos → View → recipients.`);
+    store.notify(actor.employeeId, `Your explanation on memo ${mv.reference} was sent to HR.`);
+    return { id, at: new Date().toISOString() };
+  });
+}
+// A file attached to an explanation: the employee who sent it, or the HR team.
+export function explanationFile(store, actor, fileId) {
+  ensureTracking(store);
+  const row = store.db.prepare('SELECT * FROM memo_evidence WHERE id=?').get(fileId);
+  if (!row) throw new AppError('File not found.', 404);
+  if (actor.role === 'employee') { if (row.employee_id !== actor.employeeId) throw new AppError('File not found.', 404); }
+  else permit(actor, HR_TEAM);
+  return row;
+}
+// Explanations received in the last `days` days on memos this login can see (HR bell), one entry per memo.
+export function recentExplanations(store, memoIds, days = 7, now = new Date()) {
+  ensureTracking(store);
+  const since = new Date(now.getTime() - days * 86400000).toISOString(), byMemo = new Map();
+  for (const r of store.db.prepare("SELECT memo_id, employee_id, at FROM memo_events WHERE kind='explanation' AND at>=? ORDER BY at").all(since)) {
+    if (!memoIds.has(r.memo_id)) continue;
+    const e = byMemo.get(r.memo_id) || { memoId: r.memo_id, employeeIds: new Set(), dates: [] };
+    e.employeeIds.add(r.employee_id); e.dates.push(manilaNow(new Date(r.at)).slice(0, 10)); byMemo.set(r.memo_id, e);
+  }
+  return [...byMemo.values()].map(e => ({ ...e, employeeIds: [...e.employeeIds] }));
 }
 // A genuine paper acknowledgement (or other documented receipt) recorded by HR: marked as manual, evidence kept.
 export function recordPaperAck(store, actor, memoId, version, employeeId, input) {
