@@ -5637,3 +5637,13 @@ body:has(> #app > .shell) #dialog :is(.acx-red, .acx-amber) { background: #fff !
 .memo-pick input { width: 16px; height: 16px; margin: 0; flex: none; }
 .memo-pick[hidden] { display: none; }
 [data-pick] input[data-pick-search] { margin-top: 6px; }
+
+/* Peso amount boxes (Final Pay, contributions; Dec 4, 2026, HR): the ₱ and the number read as one box: no inner input
+   border or separate focus box (the global input style was drawing a line beside the ₱), no up / down arrows; the whole
+   box shows the focus ring. */
+body .shell .content :is(.fp-peso, .cs-peso) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+body #dialog :is(.fp-peso, .cs-peso) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]) {
+  border: 0 !important; box-shadow: none !important; outline: none !important; background: transparent !important; padding-left: 6px !important; appearance: textfield; -moz-appearance: textfield;
+}
+:is(.fp-peso, .cs-peso) input::-webkit-outer-spin-button, :is(.fp-peso, .cs-peso) input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+:is(.fp-peso, .cs-peso):focus-within { border-color: #1555b8; box-shadow: 0 0 0 3px rgba(21, 85, 184, .15); }
