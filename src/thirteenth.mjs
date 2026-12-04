@@ -130,7 +130,8 @@ export function computeFinalPay(store, actor, input) {
   const unpaidDates = from <= v.separationDate ? dates(from, v.separationDate).filter(d => !isRest(e, d)) : [];
   const days = v.unpaidDays ?? workdays, unpaidSalary = r2(v.unpaidDays === null && !pay.dailyRate && e.monthlySalary ? unpaidDates.reduce((s, d) => s + monthlyDailyRate(e, d), 0) : days * daily);
   // Finalized payroll whose salary day falls after the last day was not received before leaving: it is paid with the final pay (net, as on the payslip).
-  for (const r of state.runs.filter(r => r.status === 'posted' && payDateFor(r.start, r.end) > v.separationDate).sort((a, b) => a.start.localeCompare(b.start))) {
+  // A payroll whose salary release is recorded (or confirmed paid) was already paid to the employee and is not paid again (Dec 4, 2026, HR).
+  for (const r of state.runs.filter(r => r.status === 'posted' && payDateFor(r.start, r.end) > v.separationDate && !r.releasedAt && !r.release && !r.paymentConfirmed).sort((a, b) => a.start.localeCompare(b.start))) {
     const row = r.rows.find(x => x.employeeId === e.id);
     if (row) add('earnings', `Unpaid salary ${r.start} to ${r.end}`, row.net, `Finalized payroll (net pay on the payslip), salary day ${payDateFor(r.start, r.end)} is after the last day; pay it with the final pay, not separately`);
   }

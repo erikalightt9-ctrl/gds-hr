@@ -129,5 +129,9 @@ test('final pay: a finalized payroll paid after the last day is paid with the fi
     s.employees = s.employees.map(x => x.id === 'EMP-001' ? { ...x, endDate: undefined } : x); store.write(s);
     const later = computeFinalPay(store, payroll, { employeeId: 'EMP-001', separationDate: '2026-09-25' });
     assert.ok(!later.items.some(i => i.label.startsWith('Unpaid salary 2026-09-01')), 'already paid on 2026-09-22');
+    // Salary release recorded (paid before salary day): not paid again in the final pay.
+    const s2 = store.read(); s2.runs = s2.runs.map(x => x.status === 'posted' && x.start === '2026-09-01' ? { ...x, releasedAt: '2026-09-16T08:00:00.000Z', release: { date: '2026-09-16', reference: 'BDO batch 1', by: 'admin', at: '2026-09-16T08:00:00.000Z' } } : x); store.write(s2);
+    const released = computeFinalPay(store, payroll, { employeeId: 'EMP-001', separationDate: '2026-09-15' });
+    assert.ok(!released.items.some(i => i.label.startsWith('Unpaid salary 2026-09-01')), 'released payroll is already paid');
   } finally { store.close(); }
 });
