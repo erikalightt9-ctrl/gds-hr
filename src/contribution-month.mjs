@@ -3,7 +3,7 @@
 // remitted differently. Payroll and payslips are not changed; only the contributions report and its downloads.
 import { z } from 'zod';
 import { AppError, permit } from './service.mjs';
-import { confirmedMonth } from './contribution-confirm.mjs';
+import { isConfirmedFor } from './contribution-confirm.mjs';
 
 export const MONTH_FIELDS = ['sssBasis', 'phBasis', 'sssEE', 'sssER', 'phEE', 'phER', 'piEE', 'piER'];
 const r2 = v => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -37,7 +37,7 @@ export function applyMonthEdits(store, month, people) {
 export function saveMonthEdit(store, actor, input) {
   permit(actor, ['admin', 'hr']);
   const v = schema.parse(input);
-  if (confirmedMonth(store, v.month)) throw new AppError('This month is confirmed. Ask the System Administrator to reopen it before changing amounts.', 409);
+  if (isConfirmedFor(store, v.month, v.employeeId)) throw new AppError("This employee's company is confirmed for this month. Ask the System Administrator to reopen it before changing amounts.", 409);
   const values = Object.fromEntries(MONTH_FIELDS.filter(k => v.values[k] != null).map(k => [k, r2(v.values[k])]));
   ensureTable(store);
   return store.transaction(() => {

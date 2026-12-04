@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { AppError, permit } from './service.mjs';
 import { monthlyContributions } from './contribution-report.mjs';
 import { recordedMonth } from './contribution-history.mjs';
-import { confirmedMonth } from './contribution-confirm.mjs';
+import { isConfirmedFor } from './contribution-confirm.mjs';
 import { fullNameOf, staffNames } from './staff-names.mjs';
 
 export const AGENCIES = { sss: 'SSS', philhealth: 'PhilHealth', pagibig: 'Pag-IBIG Fund' };
@@ -84,7 +84,7 @@ function finalMonths(store, employeeId) {
   ensure(store);
   for (const m of store.db.prepare('SELECT month FROM contribution_records').all().map(r => r.month)) months.add(m);
   for (const m of store.db.prepare('SELECT DISTINCT month FROM benefit_remittances').all().map(r => r.month)) months.add(m);
-  const final = m => recordedMonth(store, m) || confirmedMonth(store, m) || (posted.some(r => r.start === `${m}-01`) && (monthly || posted.some(r => r.start === `${m}-16`)));
+  const final = m => recordedMonth(store, m) || isConfirmedFor(store, m, employeeId) || (posted.some(r => r.start === `${m}-01`) && (monthly || posted.some(r => r.start === `${m}-16`)));
   return [...months].filter(final).sort().reverse().slice(0, HISTORY_MONTHS);
 }
 export function contributionHistory(store, employeeId) {

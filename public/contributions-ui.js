@@ -9,7 +9,7 @@ export function createContributionsPage({ api, esc, money, table, toast, shell, 
   // A draft profile in this report is a remittance-only person (e.g. the CEO): remitted every month, so counted as active.
   const isActive = e => !!e && !e.archived && (e.active !== false || !!e.draft);
   const companyList = () => [...new Set([...(context()?.departments || []), ...(employees() || []).filter(e => !e.archived && e.department).map(e => e.department)])].sort();
-  const keep = p => { const e = empOf(p.employeeId); return (!fCompany || e?.department === fCompany) && (!fStatus || (fStatus === 'active') === isActive(e)); };
+  const keep = p => { const e = empOf(p.employeeId); return (!fCompany || (p.company ?? e?.department ?? '') === fCompany) && (!fStatus || (fStatus === 'active') === isActive(e)); };
   // Title only: no breadcrumb or subtitle on this page.
   const plainHeading = title => heading(title, '').replace(/<div class="eyebrow">[\s\S]*?<\/div>/, '');
   // Payroll is processed (and contributions remitted) in the month after the payroll period: the picker is the
@@ -24,27 +24,37 @@ export function createContributionsPage({ api, esc, money, table, toast, shell, 
   const sumIcon = label => { const [, tone, icon] = SUM_ICON.find(([re]) => re.test(label)); return `<i class="sum-ico sum-${tone}">${icon}</i>`; };
   const lines = (rows, totalLabel, total, tone = 'red') => `<dl class="contrib-summary sum-list">${rows.map(([label, amount]) => `<div>${sumIcon(label)}<dt>${esc(label)}</dt><dd>${money(amount)}</dd></div>`).join('')}<div class="total sum-total sum-total-${tone}"><i class="sum-ico">${si('<ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6"/>')}</i><dt>${esc(totalLabel)}</dt><dd>${money(total)}</dd></div></dl>`;
 
-  // Confirmed (Dec 3, 2026): HR / Admin confirm the month once checked; the figures are then kept as confirmed and the
-  // Edit buttons go away. Only the System Administrator reopens a confirmed month (reason required).
+  // Confirmed (Dec 3, 2026): HR / Admin confirm each company's month once checked (GDS Capital and PDMN apart); its
+  // figures are then kept as confirmed and its Edit buttons go away. Only the System Administrator reopens a confirmed
+  // company (reason required).
   const when = iso => new Date(iso).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const coLabel = c => c || 'No company';
+  const confOf = (d, c) => d.confirmation?.companies?.[c] || { confirmed: null, history: [] };
   function confirmBar(d) {
     if (d.recorded) return '';
-    const c = d.confirmation?.confirmed, past = (d.confirmation?.history || []).map(h => `<li>Confirmed ${esc(when(h.at))} by ${esc(h.by)} · reopened ${esc(when(h.reopenedAt))} by ${esc(h.reopenedBy)}: ${esc(h.reason)}</li>`).join('');
-    const hist = past ? `<details class="gc-conf-hist"><summary>Earlier confirmations</summary><ul>${past}</ul></details>` : '';
-    if (c) return `<div class="gc-confirm-bar is-confirmed"><span class="gc-confirmed-pill">✓ CONFIRMED</span><span>by ${esc(c.by)} · ${esc(when(c.at))}${c.wasDraft ? ' · confirmed before the payroll period was fully finalized' : ''}</span>${canReopen() ? '<button class="gc-reopen" data-contrib-reopen>Reopen</button>' : ''}${hist}</div>`;
-    return `<div class="gc-confirm-bar">${hist}${canAdd() && d.people.length ? '<button class="gc-confirm" data-contrib-confirm>✓ CONFIRMED</button>' : ''}</div>`;
+    const all = [...new Set([...d.people.map(p => p.company ?? ''), ...Object.keys(d.confirmation?.companies || {})])].sort((a, b) => coLabel(a).localeCompare(coLabel(b)));
+    const rows = all.filter(c => !fCompany || c === fCompany).map(c => {
+      const info = confOf(d, c), conf = info.confirmed, n = d.people.filter(p => (p.company ?? '') === c).length;
+      const past = (info.history || []).map(h => `<li>Confirmed ${esc(when(h.at))} by ${esc(h.by)} · reopened ${esc(when(h.reopenedAt))} by ${esc(h.reopenedBy)}: ${esc(h.reason)}</li>`).join('');
+      const hist = past ? `<details class="gc-conf-hist"><summary>Earlier confirmations</summary><ul>${past}</ul></details>` : '';
+      const co = `<span class="gc-conf-co">${esc(coLabel(c))}<small>${n} employee${n === 1 ? '' : 's'}</small></span>`;
+      if (conf) return `<div class="gc-confirm-bar is-confirmed">${co}<span class="gc-confirmed-pill">✓ CONFIRMED</span><span>by ${esc(conf.by)} · ${esc(when(conf.at))}${conf.wasDraft ? ' · confirmed before the payroll period was fully finalized' : ''}</span>${canReopen() ? `<button class="gc-reopen" data-contrib-reopen="${esc(c)}">Reopen</button>` : ''}${hist}</div>`;
+      return `<div class="gc-confirm-bar">${co}${hist}${canAdd() && n ? `<button class="gc-confirm" data-contrib-confirm="${esc(c)}">✓ CONFIRMED</button>` : ''}</div>`;
+    });
+    return rows.join('');
   }
-  function confirmDialog(d, refresh) {
-    openDialog(`Confirm ${d.monthName}`, `<div class="dialog-body"><p>Confirm the government contributions of the <strong>${esc(d.monthName)}</strong> payroll period (processed ${esc(monthLabel(processed))}) for all ${d.people.length} employees?</p><p>Employee share ${money(d.people.reduce((s, p) => s + p.sssEE + p.phEE + p.piEE, 0))} · Employer share ${money(d.employer.total)} · Total remittance ${money(d.summary.total)}.</p>${d.draft ? '<p class="gc-conf-warn">Part of this payroll period is not finalized yet. Confirming keeps these figures as they are now; later payroll changes will not change them.</p>' : ''}<p class="sub">The amounts can no longer be edited after confirming. Only the System Administrator can reopen the month.</p></div>`, '<div class="dialog-foot"><button data-close>Cancel</button><button class="primary" data-conf-go>Confirm</button></div>');
+  function confirmDialog(d, company, refresh) {
+    const people = d.people.filter(p => (p.company ?? '') === company), sum = keys => people.reduce((s, p) => s + keys.reduce((t, k) => t + (p[k] || 0), 0), 0);
+    openDialog(`Confirm ${coLabel(company)} · ${d.monthName}`, `<div class="dialog-body"><p>Confirm the government contributions of <strong>${esc(coLabel(company))}</strong> for the <strong>${esc(d.monthName)}</strong> payroll period (processed ${esc(monthLabel(processed))}): ${people.length} employee${people.length === 1 ? '' : 's'}?</p><p>Employee share ${money(sum(['sssEE', 'phEE', 'piEE']))} · Employer share ${money(sum(['sssER', 'phER', 'piER']))}.</p>${d.draft ? '<p class="gc-conf-warn">Part of this payroll period is not finalized yet. Confirming keeps these figures as they are now; later payroll changes will not change them.</p>' : ''}<p class="sub">Other companies are not affected. The amounts of this company can no longer be edited after confirming; only the System Administrator can reopen it.</p></div>`, '<div class="dialog-foot"><button data-close>Cancel</button><button class="primary" data-conf-go>Confirm</button></div>');
     dialog.querySelector('[data-conf-go]').onclick = async () => {
-      try { await api('/contributions/confirm', { month: d.month }); dialog.close?.(); toast(`${d.monthName} confirmed.`); refresh(); } catch (error) { toast(error.message); }
+      try { await api('/contributions/confirm', { month: d.month, company }); dialog.close?.(); toast(`${coLabel(company)} confirmed for ${d.monthName}.`); refresh(); } catch (error) { toast(error.message); }
     };
   }
-  function reopenDialog(d, refresh) {
-    openDialog(`Reopen ${d.monthName}`, '<form class="dialog-body" id="gc-reopen-form"><p>Reopening shows the current payroll figures again and allows edits. The earlier confirmation stays in the history.</p><label class="field">Reason<textarea name="reason" minlength="5" maxlength="500" required></textarea></label></form>', '<div class="dialog-foot"><button data-close>Cancel</button><button class="primary" form="gc-reopen-form">Reopen</button></div>');
+  function reopenDialog(d, company, refresh) {
+    openDialog(`Reopen ${coLabel(company)} · ${d.monthName}`, '<form class="dialog-body" id="gc-reopen-form"><p>Reopening shows the current payroll figures again and allows edits. The earlier confirmation stays in the history; other companies stay as they are.</p><label class="field">Reason<textarea name="reason" minlength="5" maxlength="500" required></textarea></label></form>', '<div class="dialog-foot"><button data-close>Cancel</button><button class="primary" form="gc-reopen-form">Reopen</button></div>');
     dialog.querySelector('#gc-reopen-form').onsubmit = async e => {
       e.preventDefault();
-      try { await api('/contributions/reopen', { month: d.month, reason: e.target.reason.value }); dialog.close?.(); toast(`${d.monthName} reopened.`); refresh(); } catch (error) { toast(error.message); }
+      try { await api('/contributions/reopen', { month: d.month, company, reason: e.target.reason.value }); dialog.close?.(); toast(`${coLabel(company)} reopened for ${d.monthName}.`); refresh(); } catch (error) { toast(error.message); }
     };
   }
   async function render() {
@@ -63,7 +73,7 @@ export function createContributionsPage({ api, esc, money, table, toast, shell, 
       + `<div class="gc-tools gc-tools-files"><span class="gc-files">${['xlsx', 'pdf'].map(f => `<a class="gc-file" href="/api/reports/gov-contributions.${f}?month=${month}" download>${GI.dl}${f === 'xlsx' ? 'Excel' : 'PDF'}</a>`).join('')}</span></div>`
       + `<div class="gc-cards">${gcCard('blue', GI.wallet, 'Employee Share', money(employeeShare), filtered ? 'Filtered employees' : 'Deducted from salaries')}${gcCard('green', GI.people, 'Employer Share', money(d.employer.total), 'Paid by GDS (SSS incl. EC)')}${gcCard('red', GI.db, 'Total Remittance', money(s.total), `${esc(d.monthName)} – incl. loans and eGov fee`)}${gcCard('amber', GI.people, 'Employees', people.length, filtered ? `Filtered · ${d.people.length} in this month` : 'In this month')}</div>`
       + `<section class="panel gc-panel"><div class="panel-head gc-head-plain"><div class="gc-tools gc-head-tools"><label class="gc-proc">Processed in<input type="month" id="contrib-month" value="${esc(processed)}" aria-label="Processed in (month)"></label><label class="gc-proc">Period<input type="month" id="contrib-period" value="${esc(month)}" aria-label="Payroll period (month)"></label>${canAdd() ? `<button class="gc-add" data-contrib-add>${GI.plus}Add Employee</button>` : ''}<button class="gc-back" data-nav="payroll">← Payroll</button><button class="gc-generate" data-contrib-generate title="Reload the contributions for these months and filters">${GI.refresh}Generate</button></div>${d.recorded ? '<span class="badge">Recorded from the remittance sheet</span>' : ''}${filters}</div><div class="table-wrap">${table(['Employee', 'Monthly<br>compensation', 'SSS EE', 'SSS ER', 'PhilHealth<br>declared salary', 'PhilHealth EE', 'PhilHealth ER', 'Pag-IBIG EE', 'Pag-IBIG ER', 'Loans', 'Employee<br>deductions', 'Action'],
-        [...people.map(p => [`<span class="gc-emp"><i class="gc-av gc-av-${gcTone(p.name)}">${esc(gcIni(p.name))}</i>${esc(p.name)}</span>`, money(p.sssBasis), money(p.sssEE), money(p.sssER), money(p.phBasis), money(p.phEE), money(p.phER), money(p.piEE), money(p.piER), money(p.sssLoan + p.piLoan + (p.cashLoan || 0)), `<strong>${money(p.deductions)}</strong>`, p.employeeId && !d.recorded && !d.confirmed ? `<button class="gc-edit" data-contrib-edit="${esc(p.employeeId)}" title="Edit ${esc(p.name)}'s amounts for this month" aria-label="Edit ${esc(p.name)}">${GI.pen}</button>` : '']),
+        [...people.map(p => [`<span class="gc-emp"><i class="gc-av gc-av-${gcTone(p.name)}">${esc(gcIni(p.name))}</i>${esc(p.name)}</span>`, money(p.sssBasis), money(p.sssEE), money(p.sssER), money(p.phBasis), money(p.phEE), money(p.phER), money(p.piEE), money(p.piER), money(p.sssLoan + p.piLoan + (p.cashLoan || 0)), `<strong>${money(p.deductions)}</strong>`, p.employeeId && !d.recorded && !confOf(d, p.company ?? '').confirmed ? `<button class="gc-edit" data-contrib-edit="${esc(p.employeeId)}" title="Edit ${esc(p.name)}'s amounts for this month" aria-label="Edit ${esc(p.name)}">${GI.pen}</button>` : '']),
           [`<strong>${filtered ? 'Total (filtered)' : 'Total'}</strong>`, money(filtered ? tot('sssBasis') : t.basis), ...['sssEE', 'sssER', 'phBasis', 'phEE', 'phER', 'piEE', 'piER'].map(k => `<strong>${money(tot(k))}</strong>`), `<strong>${money(filtered ? tot('sssLoan') + tot('piLoan') + tot('cashLoan') : t.sssLoan + t.piLoan + (t.cashLoan || 0))}</strong>`, `<strong>${money(filtered ? tot('deductions') : t.deductions)}</strong>`, '']], 'No contributions for this month.')}</div>${(d.excluded || []).length ? `<p class="contrib-excluded"><strong>Not included this month</strong> (started with fewer than 15 workdays; remitted from next month): ${d.excluded.map(x => `${esc(x.name)} · started ${esc(x.startDate)} · ${x.workdays} workday${x.workdays === 1 ? '' : 's'}`).join('; ')}</p>` : ''}${confirmBar(d)}</section>`
       + `<div class="grid2 sum-grid"><section class="panel sum-panel"><div class="panel-head"><h2 class="sum-title"><i class="sum-head sum-head-red">${si('<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M16 13.5h.01"/>')}</i>Remittance</h2><span class="sum-meta">${esc(d.monthName)} | Paid to SSS, PhilHealth and Pag-IBIG</span></div><div class="panel-body">${lines(s.remittance, 'Total Remittance', s.total, 'red')}</div></section>`
       + `<section class="panel sum-panel"><div class="panel-head"><h2 class="sum-title"><i class="sum-head sum-head-red">${si('<circle cx="12" cy="7" r="3"/><circle cx="5" cy="10" r="2.3"/><circle cx="19" cy="10" r="2.3"/><path d="M7.5 20c0-2.8 2-4.8 4.5-4.8s4.5 2 4.5 4.8M1.5 19c0-2.2 1.5-3.8 3.5-3.8M22.5 19c0-2.2-1.5-3.8-3.5-3.8"/>')}</i>Employer Share</h2><span class="sum-meta">${esc(d.monthName)} | Paid by GDS, not deducted from pay</span></div><div class="panel-body">${lines(s.employer, 'Total Employer Share', s.employerTotal, 'gold')}</div></section></div>`
@@ -73,8 +83,8 @@ export function createContributionsPage({ api, esc, money, table, toast, shell, 
     document.querySelector('.content').onclick = e => {
       const b = e.target.closest('[data-contrib-edit]'); if (b) monthDialog(d.people.find(p => p.employeeId === b.dataset.contribEdit), d, refresh);
       if (e.target.closest('[data-contrib-generate]')) render().then(() => toast(`Contributions updated for ${monthLabel(month)}.`)).catch(err => toast(err.message));
-      if (e.target.closest('[data-contrib-confirm]')) confirmDialog(d, refresh);
-      if (e.target.closest('[data-contrib-reopen]')) reopenDialog(d, refresh);
+      const cf = e.target.closest('[data-contrib-confirm]'); if (cf) confirmDialog(d, cf.dataset.contribConfirm, refresh);
+      const ro = e.target.closest('[data-contrib-reopen]'); if (ro) reopenDialog(d, ro.dataset.contribReopen, refresh);
       if (e.target.closest('[data-contrib-add]')) addDialog(d.people.map(p => p.employeeId), refresh);
     };
     document.querySelector('.content').onchange = e => {
