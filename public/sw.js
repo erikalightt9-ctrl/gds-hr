@@ -1,7 +1,7 @@
 // Service worker for the installable GDS HR app.
 // Privacy rule: HR data is never cached. Only a small offline screen and its assets are stored,
 // and every request goes to the network first so staff always see current records.
-const CACHE = 'gds-hr-shell-v2';
+const CACHE = 'gds-hr-shell-v3';
 const OFFLINE_ASSETS = ['/offline.html', '/style.css', '/theme.css', '/icons/icon-192.png'];
 
 self.addEventListener('install', event => {
