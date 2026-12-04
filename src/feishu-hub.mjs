@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { AppError, permit } from './service.mjs';
 import { sealSecret, revealSecret, settingsKey } from './secret-box.mjs';
 import { isEmailAddress } from './mailer.mjs';
+import { officeNetworks } from './office-network.mjs';
 
 export const SECRET_FIELDS = ['webhookUrl', 'webhookSecret', 'appId', 'appSecret', 'encryptKey', 'verificationToken', 'smtpUser', 'smtpPass', 'mailFrom'];
 const ENV_NAME = {
@@ -186,6 +187,55 @@ export function saveFeishuEmployee(store, actor, input) {
     .run(v.employeeId, v.openId || null, v.userId || null, v.email || null, new Date().toISOString(), actor.username);
   store.log(actor, 'feishu-map', 'employees', v.employeeId, before, { openId: v.openId, userId: v.userId, email: v.email });
   return feishuEmployeeMap(store, actor).find(e => e.employeeId === v.employeeId);
+}
+
+const IP4 = /^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+const parseIps = value => [...new Set(String(value || '').split(/[\s,;]+/).map(s => s.trim()).filter(s => IP4.test(s)))];
+
+// Addresses Feishu must allow before the app can call the attendance, message, or sign-in APIs.
+// Feishu's own IP allowlist is set in the developer console; TimeHub only lists the addresses to add.
+export function feishuAllowlist(store, actor, { env = process.env } = {}) {
+  permit(actor, ['admin']);
+  const flags = feishuFlags(store);
+  let office;
+  try { office = officeNetworks(store).map(n => n.ip).filter(ip => IP4.test(ip)); } catch { office = []; }
+  const pinned = parseIps(env.FEISHU_SERVER_IP);
+  const serverIp = IP4.test(flags.egressIp || '') ? flags.egressIp : '';
+  const ips = [...new Set([...pinned, ...(serverIp ? [serverIp] : []), ...office])];
+  return {
+    ips, pinned, office, serverIp, serverIpAt: flags.egressIpAt || '',
+    steps: ['Open Feishu Open Platform and the GDS TimeHub app.', 'Security Settings → IP allowlist.', 'Turn the allowlist on.', 'Add every address listed here, then save.'],
+  };
+}
+
+export async function lookupFeishuEgressIp(store, actor, { fetchImpl = globalThis.fetch, env = process.env } = {}) {
+  permit(actor, ['admin']);
+  const pinned = parseIps(env.FEISHU_SERVER_IP);
+  let ip = pinned[0] || '', source = pinned.length ? 'environment' : '';
+  if (!ip) {
+    let text;
+    try {
+      const response = await fetchImpl('https://cloudflare.com/cdn-cgi/trace', { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error(`lookup failed (${response.status})`);
+      text = await response.text();
+    } catch (error) { throw new AppError(`The public address of this server could not be read. ${error.message}`, 502); }
+    ip = (/^ip=(\d{1,3}(?:\.\d{1,3}){3})$/m.exec(text) || [])[1] || '';
+    if (!IP4.test(ip)) throw new AppError('The public address of this server could not be read.', 502);
+    source = 'this server';
+  }
+  const flags = feishuFlags(store);
+  writeFlags(store, { ...flags, egressIp: ip, egressIpAt: new Date().toISOString() });
+  store.log(actor, 'feishu-allowlist', 'integrations', 'feishu-hub', null, { ip, source });
+  return { ...feishuAllowlist(store, actor, { env }), source };
+}
+
+// Feishu error 99991672 (and the same wording) means this server's IP is not on the app allowlist.
+export function explainFeishuFailure(body, status = 0) {
+  const msg = String(body?.msg || body?.message || body?.StatusMessage || '');
+  if (body?.code === 99991672 || /white\s*list|whitelist|allow\s*list|allowlist|ip .*not (?:in|allowed)/i.test(msg)) {
+    return `Feishu rejected this server's address (${msg || 'IP not on the allowlist'}). Settings → Feishu lists the addresses to add under Security Settings → IP allowlist.`;
+  }
+  return msg || (status ? `Feishu replied ${status}` : 'Feishu did not accept the request.');
 }
 
 export function rememberFeishuEmployee(store, employeeId, { openId = '', userId = '', email = '', by = 'feishu-sync' } = {}) {

@@ -3,7 +3,7 @@
 // for memos, notices to explain, payroll and overdue items can also be direct messages.
 // Approving inside Feishu is not supported: the card only opens TimeHub.
 import { AppError, permit } from './service.mjs';
-import { feishuFlags, feishuCredentials, ensureFeishuTables } from './feishu-hub.mjs';
+import { feishuFlags, feishuCredentials, ensureFeishuTables, explainFeishuFailure } from './feishu-hub.mjs';
 import { feishuSign } from './feishu.mjs';
 
 const HR_RULES = [
@@ -61,7 +61,7 @@ async function tenantToken(creds, fetchImpl, cache) {
     body: JSON.stringify({ app_id: creds.appId, app_secret: creds.appSecret }), signal: AbortSignal.timeout(10000),
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok || body.code !== 0 || !body.tenant_access_token) throw new Error(body.msg || `Feishu refused the app credentials (${response.status}).`);
+  if (!response.ok || body.code !== 0 || !body.tenant_access_token) throw new Error(explainFeishuFailure(body, response.status));
   cache.token = body.tenant_access_token; cache.base = base; cache.until = Date.now() + Math.max(60, (body.expire || 7200) - 120) * 1000;
   return cache.token;
 }
@@ -74,7 +74,7 @@ async function postCard(store, { creds, card, receive, fetchImpl, cache }) {
       body: JSON.stringify({ receive_id: receive.id, msg_type: 'interactive', content: JSON.stringify(card) }), signal: AbortSignal.timeout(10000),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok || body.code !== 0) throw new Error(body.msg || `Feishu did not accept the direct message (${response.status}).`);
+    if (!response.ok || body.code !== 0) throw new Error(explainFeishuFailure(body, response.status));
     return;
   }
   const payload = { msg_type: 'interactive', card };
@@ -84,7 +84,7 @@ async function postCard(store, { creds, card, receive, fetchImpl, cache }) {
   }
   const response = await fetchImpl(creds.webhookUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(10000) });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok || (body.code ?? body.StatusCode ?? 0) !== 0) throw new Error(body.msg || body.StatusMessage || `Feishu replied ${response.status}`);
+  if (!response.ok || (body.code ?? body.StatusCode ?? 0) !== 0) throw new Error(explainFeishuFailure(body, response.status));
 }
 
 function noteError(store, error) {

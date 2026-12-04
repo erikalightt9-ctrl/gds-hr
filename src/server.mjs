@@ -44,7 +44,7 @@ import { myAttendanceSummary } from './attendance-summary.mjs';
 import { myBenefits, employeeBenefits, benefitsOverview, recordRemittance, saveHmo, saveAllowance, recordAllowancePayment, proofFile } from './benefits.mjs';
 import { connectFeishu, feishuStatus, saveFeishu, sendFeishuTest } from './feishu.mjs';
 import { feishuLoginStatus, saveFeishuLogin, feishuLoginAvailable, startFeishu, finishFeishu, completeFeishuTotp, myFeishu, unlinkFeishu } from './feishu-login.mjs';
-import { feishuHubStatus, saveFeishuHub, feishuEmployeeMap, saveFeishuEmployee } from './feishu-hub.mjs';
+import { feishuHubStatus, saveFeishuHub, feishuEmployeeMap, saveFeishuEmployee, feishuAllowlist, lookupFeishuEgressIp } from './feishu-hub.mjs';
 import { attachFeishuNotify, sendFeishuNotifyTest, testFeishuApp } from './feishu-notify.mjs';
 import { syncFeishuAttendance, feishuConflictList, resolveFeishuConflict, testFeishuAttendance } from './feishu-attendance.mjs';
 import { activeMailer, sendFeishuMailTest } from './feishu-mail.mjs';
@@ -308,6 +308,8 @@ export function createApp({ store, origin, setupToken, demo = false, mailer = nu
       if (pathname === '/api/integrations/feishu/test' && req.method === 'POST') { const result = await sendFeishuTest(store, auth.user); send(200, { ...result, status: feishuStatus(store, auth.user) }); return; }
       // Feishu integration (notifications, sign-in email match, attendance, mail). Each switch is off until an administrator turns it on.
       if (pathname === '/api/integrations/feishu-hub' && req.method === 'GET') { send(200, feishuHubStatus(store, auth.user, { origin })); return; }
+      if (pathname === '/api/integrations/feishu-hub/allowlist' && req.method === 'GET') { send(200, feishuAllowlist(store, auth.user)); return; }
+      if (pathname === '/api/integrations/feishu-hub/allowlist' && req.method === 'POST') { send(200, await lookupFeishuEgressIp(store, auth.user, { fetchImpl })); return; }
       if (pathname === '/api/integrations/feishu-hub' && req.method === 'POST') { send(200, saveFeishuHub(store, auth.user, await readBody(req), { origin })); return; }
       if (pathname === '/api/integrations/feishu-hub/notify/test' && req.method === 'POST') { send(200, await sendFeishuNotifyTest(store, auth.user, await readBody(req))); return; }
       if (pathname === '/api/integrations/feishu-hub/app/test' && req.method === 'POST') { send(200, await testFeishuApp(store, auth.user)); return; }

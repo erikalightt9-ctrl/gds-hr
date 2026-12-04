@@ -5,11 +5,15 @@ export function mountFeishuHub(ctx, form) {
   box.id = 'st-feishu-hub';
   form.before(box);
   const source = (item) => item?.configured ? item.source : 'not set';
-  const draw = (d, conflicts, people, message = '', ok = true) => {
+  const draw = (d, conflicts, people, allow = { ips: [], serverIp: '', office: [], pinned: [] }, message = '', ok = true) => {
     const sw = (name, label) => `<label class="field check"><input type="checkbox" name="${name}" ${d[name] ? 'checked' : ''}> ${label}</label>`;
     box.innerHTML = `<div class="st-head"><h2>Feishu integration</h2><span class="st-chip"><i></i>Off until you turn a part on</span></div><div class="panel-body">
       <p class="legend">TimeHub can use Feishu for notifications, sign-in, attendance and system email. Each part has its own switch and stays off until you turn it on. Secrets belong in the server environment, or are encrypted when HR_SETTINGS_KEY is set. They are never shown again. ${d.encryption ? 'Encryption is on.' : 'Encryption is off: leave the secret boxes blank and set the environment variables, or set HR_SETTINGS_KEY and restart.'} The checklist for the Feishu developer console is <strong>docs/feishu-setup.md</strong> in the HR repository.</p>
       ${message ? `<p class="${ok ? 'legend' : 'form-error'}">${ctx.esc(message)}</p>` : ''}
+      <h3 class="st-group">IP allowlist</h3>
+      <p class="legend">Feishu refuses app calls unless this server’s public address is on the app’s IP allowlist. In the Feishu developer console open <strong>GDS TimeHub → Security Settings → IP allowlist</strong>, turn it on, and add every address below.</p>
+      <ul class="legend">${(allow.ips || []).map(ip => `<li><code>${ctx.esc(ip)}</code>${ip === allow.serverIp ? ' — this server' : ''}${allow.office?.includes(ip) ? ' — office Wi-Fi' : ''}${allow.pinned?.includes(ip) ? ' — set in FEISHU_SERVER_IP' : ''}</li>`).join('') || '<li>No address yet. Look up this server, and add the office Wi-Fi addresses under Settings → Office Wi-Fi.</li>'}</ul>
+      <p class="actions"><button type="button" data-fh="ip">Look up this server’s address</button></p>
       <form data-feishu-hub class="form-grid">
         <h3 class="st-group">1. Notifications</h3>
         <p class="legend">Group cards use the custom-bot webhook. Direct messages use the Feishu app and the employee mapping below. Cards open TimeHub; they do not approve anything inside Feishu. Webhook: <strong>${ctx.esc(source(d.secrets.webhookUrl))}</strong>. Signing secret: <strong>${ctx.esc(source(d.secrets.webhookSecret))}</strong>.</p>
@@ -62,8 +66,8 @@ export function mountFeishuHub(ctx, form) {
     box._status = d;
   };
   const load = async (message = '', ok = true) => {
-    const [d, conflicts, people] = await Promise.all([ctx.api('/integrations/feishu-hub'), ctx.api('/integrations/feishu-hub/attendance/conflicts'), ctx.api('/integrations/feishu-hub/employees')]);
-    draw(d, conflicts, people, message, ok);
+    const [d, conflicts, people, allow] = await Promise.all([ctx.api('/integrations/feishu-hub'), ctx.api('/integrations/feishu-hub/attendance/conflicts'), ctx.api('/integrations/feishu-hub/employees'), ctx.api('/integrations/feishu-hub/allowlist')]);
+    draw(d, conflicts, people, allow, message, ok);
   };
   box.addEventListener('submit', async event => {
     const f = event.target.closest('[data-feishu-hub]'); if (!f) return;
@@ -78,6 +82,7 @@ export function mountFeishuHub(ctx, form) {
   box.addEventListener('click', async event => {
     const b = event.target.closest('button'); if (!b || b.type === 'submit') return;
     try {
+      if (b.dataset.fh === 'ip') { const r = await ctx.api('/integrations/feishu-hub/allowlist', {}); await load(`This server’s address is ${r.serverIp}. Add it to the Feishu IP allowlist.`); }
       if (b.dataset.fh === 'app') { const r = await ctx.api('/integrations/feishu-hub/app/test', {}); await load(`App connection ok (${r.appId}).`); }
       if (b.dataset.fh === 'notify') { const r = await ctx.api('/integrations/feishu-hub/notify/test', {}); await load(`Test sent: ${r.sent.join(', ')}.`); }
       if (b.dataset.fh === 'attendance') { const r = await ctx.api('/integrations/feishu-hub/attendance/test', {}); await load(r.message); }

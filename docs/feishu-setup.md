@@ -47,7 +47,17 @@ Then set **availability** (who can use the app) to the employees who will sign i
 
 Set **data permissions** (通讯录权限范围) to those same people. Attendance also needs a data range in **Feishu Attendance admin → app data permission**. Without it, sync fails with error 1220005.
 
-If you turn on an **IP allowlist**, it must include the public IP of the PC that runs TimeHub.
+## IP allowlist
+
+Feishu rejects attendance, messages, and sign-in token calls from an address that is not on the app allowlist (error 99991672). Turn it on before relying on TimeHub.
+
+1. In TimeHub, open **Settings → Feishu** and press **Look up this server’s address**. Also add every office Wi-Fi address listed there (the office has more than one public line).
+2. In the Feishu developer console, open the **GDS TimeHub** app.
+3. **Security Settings → IP allowlist** (安全设置 → IP 白名单).
+4. Turn the allowlist **on**.
+5. Add each address from step 1. Save.
+
+You can pin the address instead of a live lookup by setting `FEISHU_SERVER_IP` (several addresses separated by commas) in `.env` and restarting TimeHub. If the office changes internet line, look the address up again and add the new one in Feishu. TimeHub cannot change this list inside Feishu; it only shows the addresses Feishu must allow.
 
 ## 4. Publish
 

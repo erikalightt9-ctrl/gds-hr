@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AppError, permit, saveRecord } from './service.mjs';
 import { scheduleOn } from './engine.mjs';
-import { feishuFlags, feishuCredentials, ensureFeishuTables, rememberFeishuEmployee } from './feishu-hub.mjs';
+import { feishuFlags, feishuCredentials, ensureFeishuTables, rememberFeishuEmployee, explainFeishuFailure } from './feishu-hub.mjs';
 
 const SYSTEM = { id: 'feishu-sync', username: 'feishu-sync', role: 'admin' };
 const running = new WeakSet();
@@ -31,13 +31,13 @@ async function tenantToken(creds, fetchImpl) {
     body: JSON.stringify({ app_id: creds.appId, app_secret: creds.appSecret }), signal: AbortSignal.timeout(10000),
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok || body.code !== 0 || !body.tenant_access_token) throw new Error(body.msg || `Feishu refused the app credentials (${response.status}).`);
+  if (!response.ok || body.code !== 0 || !body.tenant_access_token) throw new Error(explainFeishuFailure(body, response.status));
   return { token: body.tenant_access_token, base };
 }
 async function feishuPost(fetchImpl, url, token, payload) {
   const response = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8', Authorization: `Bearer ${token}` }, body: JSON.stringify(payload), signal: AbortSignal.timeout(20000) });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok || (body.code !== 0 && body.code !== undefined)) throw new Error(body.msg || `Feishu attendance request failed (${response.status}).`);
+  if (!response.ok || (body.code !== 0 && body.code !== undefined)) throw new Error(explainFeishuFailure(body, response.status));
   return body;
 }
 

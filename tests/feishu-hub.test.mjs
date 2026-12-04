@@ -6,7 +6,7 @@ import { completeState, admin } from './helpers.mjs';
 import { saveFeishu } from '../src/feishu.mjs';
 import { connectFeishu } from '../src/feishu.mjs';
 import { saveFeishuLogin, startFeishu, finishFeishu, completeFeishuTotp } from '../src/feishu-login.mjs';
-import { feishuHubStatus, saveFeishuHub, saveFeishuEmployee, feishuCredentials } from '../src/feishu-hub.mjs';
+import { feishuHubStatus, saveFeishuHub, saveFeishuEmployee, feishuCredentials, feishuAllowlist, lookupFeishuEgressIp, explainFeishuFailure } from '../src/feishu-hub.mjs';
 import { attachFeishuNotify, classifyFeishuNotice, feishuCard } from '../src/feishu-notify.mjs';
 import { syncFeishuAttendance, feishuConflictList, resolveFeishuConflict, manilaStamp } from '../src/feishu-attendance.mjs';
 import { activeMailer } from '../src/feishu-mail.mjs';
@@ -22,6 +22,22 @@ function setup() {
   return store;
 }
 const stateOf = url => new URL(url).searchParams.get('state');
+
+test('the Feishu IP allowlist lists the server and office addresses and explains a rejected call', async () => {
+  const store = setup();
+  store.db.exec('CREATE TABLE IF NOT EXISTS office_networks(ip TEXT PRIMARY KEY, label TEXT NOT NULL, added_by TEXT NOT NULL, added_at TEXT NOT NULL)');
+  store.db.prepare('INSERT INTO office_networks VALUES(?,?,?,?)').run('122.54.125.10', 'Office Wi-Fi', 'admin', '2026-12-04T00:00:00.000Z');
+  assert.throws(() => feishuAllowlist(store, { username: 'hr', role: 'hr' }, { env: {} }), /permission/);
+  const listed = feishuAllowlist(store, admin, { env: { FEISHU_SERVER_IP: '203.0.113.8, 122.54.125.10' } });
+  assert.deepEqual(listed.ips, ['203.0.113.8', '122.54.125.10']);
+  assert.match(listed.steps.join(' '), /IP allowlist/);
+  const looked = await lookupFeishuEgressIp(store, admin, { env: {}, fetchImpl: async () => ({ ok: true, text: async () => 'fl=1\nip=198.51.100.20\n' }) });
+  assert.equal(looked.serverIp, '198.51.100.20');
+  assert.ok(looked.ips.includes('122.54.125.10'));
+  await assert.rejects(lookupFeishuEgressIp(store, admin, { env: {}, fetchImpl: async () => ({ ok: true, text: async () => 'nope' }) }), /public address/);
+  assert.match(explainFeishuFailure({ code: 99991672, msg: 'source ip is not in the ip white list' }), /IP allowlist/);
+  store.close();
+});
 
 test('the four Feishu switches default to off and only an administrator can change them', () => {
   const store = setup();
