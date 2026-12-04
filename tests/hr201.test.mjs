@@ -142,7 +142,7 @@ test('memos: the HR Maker prepares a Notice to Explain, submits it, the administ
   try {
     const a = createEmployee(store, hr, form('Ana', 'Demo')).created.id;
     const maker = { username: 'maker.demo', role: 'maker' }, ana = { role: 'employee', username: 'ana', employeeId: a };
-    const memo = saveMemoDraft(store, maker, null, { title: 'Demo notice', category: 'Notice to Explain', issueDate: localTodayDemo(), body: 'Fictional notice text.', recipients: { mode: 'employees', employees: [a] }, ackRequired: true });
+    const memo = saveMemoDraft(store, maker, null, { title: 'Demo notice', category: 'Notice to Explain', issueDate: localTodayDemo(), body: 'Fictional notice text.', recipients: { mode: 'employees', employees: [a] }, ackRequired: true, signatory: 'Ms. Demo Signer' });
     assert.throws(() => publishMemo(store, maker, memo.id), /permission/i, 'the maker cannot issue');
     submitMemo(store, maker, memo.id);
     assert.throws(() => submitMemo(store, maker, memo.id), /already waiting/);
@@ -150,6 +150,7 @@ test('memos: the HR Maker prepares a Notice to Explain, submits it, the administ
     assert.equal(listMemos(store, admin).find(m => m.id === memo.id).awaitingApproval, true);
     assert.equal(myMemos(store, ana).length, 0, 'not delivered before approval');
     const issued = publishMemo(store, admin, memo.id);
+    assert.equal(issued.versions[0].signatory, 'Ms. Demo Signer', 'the chosen name is kept for the From line and signature');
     assert.equal(issued.versions[0].approvedBy, 'admin'); assert.equal(issued.versions[0].preparedBy, 'maker.demo');
     assert.equal(issued.submitted, null); assert.equal(memosForApproval(store).length, 0);
     assert.equal(myMemos(store, ana).length, 1, 'approved = sent to the recipient');
