@@ -8,6 +8,7 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
 import { AppError, permit } from './service.mjs';
+import { revealSecret, sealSecret, settingsKey } from './secret-box.mjs';
 
 const HOOK = /^https:\/\/open\.(feishu\.cn|larksuite\.com)\/open-apis\/bot\/v2\/hook\/[A-Za-z0-9-]{8,80}$/;
 const MAX_LINES = 20;
@@ -29,7 +30,8 @@ function writeConfig(store, value) {
   config(store);
   store.db.prepare("INSERT INTO integrations(name, data) VALUES('feishu', ?) ON CONFLICT(name) DO UPDATE SET data=excluded.data").run(JSON.stringify(value));
 }
-const mask = url => (url ? `${url.slice(0, url.lastIndexOf('/') + 1)}…${url.slice(-4)}` : '');
+const mask = url => (!url ? '' : String(url).startsWith('enc1:') ? 'saved (encrypted)' : `${url.slice(0, url.lastIndexOf('/') + 1)}…${url.slice(-4)}`);
+const protect = value => (settingsKey() ? sealSecret(value) : value);
 
 export function feishuStatus(store, actor) {
   permit(actor, ['admin']);
@@ -42,8 +44,8 @@ export function saveFeishu(store, actor, input) {
   const v = saveSchema.parse(input), before = config(store);
   if (v.remove) { writeConfig(store, {}); store.log(actor, 'remove', 'integrations', 'feishu', { configured: !!before.webhook }, null); return feishuStatus(store, actor); }
   const next = { ...before };
-  if (v.webhook?.trim()) next.webhook = validateWebhook(v.webhook);
-  if (v.secret?.trim()) next.secret = v.secret.trim();
+  if (v.webhook?.trim()) next.webhook = protect(validateWebhook(v.webhook));
+  if (v.secret?.trim()) next.secret = protect(v.secret.trim());
   if (v.removeSecret) delete next.secret;
   if (v.enabled !== undefined) next.enabled = v.enabled;
   if (next.enabled && !next.webhook) throw new AppError('Paste the Feishu webhook address first.', 400);
@@ -54,12 +56,18 @@ export function saveFeishu(store, actor, input) {
 
 async function post(store, text, fetchImpl) {
   const c = config(store);
-  if (!c.webhook) return { ok: false, error: 'Not set up.' };
+  let webhook, secret;
+  try { webhook = revealSecret(c.webhook); secret = revealSecret(c.secret); } catch (error) {
+    const now = new Date().toISOString();
+    writeConfig(store, { ...config(store), lastError: error.message, lastErrorAt: now });
+    return { ok: false, error: error.message };
+  }
+  if (!webhook) return { ok: false, error: 'Not set up.' };
   const body = { msg_type: 'text', content: { text } };
-  if (c.secret) { const timestamp = String(Math.floor(Date.now() / 1000)); Object.assign(body, { timestamp, sign: feishuSign(timestamp, c.secret) }); }
+  if (secret) { const timestamp = String(Math.floor(Date.now() / 1000)); Object.assign(body, { timestamp, sign: feishuSign(timestamp, secret) }); }
   let error = '';
   try {
-    const response = await fetchImpl(c.webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
+    const response = await fetchImpl(webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
     const reply = await response.json().catch(() => ({}));
     if (!response.ok || (reply.code ?? reply.StatusCode ?? 0) !== 0) error = `Feishu replied: ${reply.msg || reply.StatusMessage || response.status}`;
   } catch (e) { error = `Could not reach Feishu: ${e.message}`; }
@@ -107,21 +115,25 @@ export function nameFeishuAlert(store, line) {
 
 // Hooks HR notices and leave applications on this store. Safe to call again (the latest settings are used).
 export function connectFeishu(store, { fetchImpl = globalThis.fetch, delayMs = 3000, origin = '' } = {}) {   // no title line: each alert is only its own line
+  store.feishuFetch = fetchImpl; store.feishuOrigin = origin; store.feishuDelay = delayMs;
   const queue = [];
   let timer = null, pending = Promise.resolve();
   const flush = () => {
     clearTimeout(timer); timer = null;
     const lines = queue.splice(0);
-    if (!lines.length) return pending;
     const c = config(store);
-    if (!c.enabled || !c.webhook) return pending;
-    const shown = lines.slice(0, MAX_LINES), more = lines.length - shown.length;
-    const text = `${shown.map(l => `• ${l}`).join('\n')}${more ? `\n• … and ${more} more` : ''}${origin ? `\nOpen: ${origin}` : ''}`;
-    pending = pending.then(() => post(store, text, fetchImpl)).catch(() => {});
-    return pending;
+    if (lines.length && c.enabled && c.webhook) {
+      const shown = lines.slice(0, MAX_LINES), more = lines.length - shown.length;
+      const text = `${shown.map(l => `• ${l}`).join('\n')}${more ? `\n• … and ${more} more` : ''}${origin ? `\nOpen: ${origin}` : ''}`;
+      pending = pending.then(() => post(store, text, fetchImpl)).catch(() => {});
+    }
+    return Promise.all([pending, store.feishuNotifyFlush?.() || Promise.resolve()]);
   };
-  const enqueue = line => {
+  const enqueue = (line, employeeId = null) => {
     try {
+      // Cards / direct messages (feishu-notify.mjs) take the HR line when that switch is on.
+      const handled = store.feishuNotify?.(line, employeeId);
+      if (employeeId != null || handled) return;
       if (!config(store).enabled) return;
       queue.push(nameFeishuAlert(store, line).slice(0, 500));
       if (!timer) { timer = setTimeout(flush, delayMs); timer.unref?.(); }
@@ -129,7 +141,7 @@ export function connectFeishu(store, { fetchImpl = globalThis.fetch, delayMs = 3
   };
   if (!store.feishuOriginal) {
     store.feishuOriginal = { notify: store.notify.bind(store), log: store.log.bind(store) };
-    store.notify = (employeeId, message) => { store.feishuOriginal.notify(employeeId, message); if (employeeId === null) store.feishuHook?.(message); };
+    store.notify = (employeeId, message) => { store.feishuOriginal.notify(employeeId, message); store.feishuHook?.(message, employeeId); };
     store.log = (actor, action, kind, id, before, after) => {
       const result = store.feishuOriginal.log(actor, action, kind, id, before, after);
       if (kind === 'leaves' && action === 'apply' && after) store.feishuHook?.(`${after.employeeId}: new leave application ${after.reference || ''} ${after.startDate} → ${after.endDate} (${after.days ?? '?'} day${after.days === 1 ? '' : 's'}). Review it in Leave Management.`.replace(/ {2,}/g, ' '));

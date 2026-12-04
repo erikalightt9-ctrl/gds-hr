@@ -1518,11 +1518,27 @@ function renderLogin() {
   if (feishuLink) fetch('/api/login/feishu/available').then(r => (r.ok ? r.json() : {})).then(d => { feishuLink.hidden = !d.enabled; }).catch(() => {});
   const feishuError = /^#feishu-error=(.*)$/.exec(location.hash);
   if (feishuError) { history.replaceState(null, '', location.pathname); const error = document.querySelector('#login-error'); try { error.textContent = decodeURIComponent(feishuError[1]); } catch { error.textContent = 'Feishu sign-in failed.'; } error.classList.remove('hidden'); }
+  const feishuTotp = /^#feishu-totp=([a-f0-9]{64})$/.exec(location.hash);
+  if (feishuTotp) {
+    history.replaceState(null, '', location.pathname);
+    const token = feishuTotp[1], form = document.querySelector('#login-form');
+    form.querySelectorAll('label').forEach(label => { if (!/Authenticator/.test(label.textContent)) label.hidden = true; });
+    form.querySelector('[data-feishu-login]')?.remove(); form.querySelector('[data-fingerprint-login]')?.remove(); form.querySelector('[data-recovery]')?.remove();
+    const note = document.createElement('p'); note.className = 'legend'; note.textContent = 'Feishu confirmed your account. Enter the TimeHub authenticator code to finish signing in. Administrator accounts cannot use Feishu sign-in.';
+    form.querySelector('#login-error').after(note);
+    form.onsubmit = async event => {
+      event.preventDefault(); const button = form.querySelector('button.primary'); button.disabled = true;
+      try {
+        auth = await api('/login/feishu/totp', { pendingToken: token, otp: form.elements.otp.value });
+        lastUser.set(auth.user?.username || ''); await refresh(); render();
+      } catch (e) { const error = document.querySelector('#login-error'); error.textContent = e.message; error.classList.remove('hidden'); button.disabled = false; form.elements.otp?.focus(); }
+    };
+  }
   const resetLink = /^#reset=([a-f0-9]{64})$/.exec(location.hash);
   if (resetLink) { history.replaceState(null, '', location.pathname); portal.recovery(resetLink[1]); }
   // App-style opening: on a phone where screen-lock sign-in is set up, ask for it at once (once per app opening; a
   // cancel leaves the normal form). Not after signing out on purpose.
-  else if (fingerprintButton && !feishuError && !screenLockAsked && screenLockHere.get()) { screenLockAsked = true; screenLockSignIn(true); }
+  else if (fingerprintButton && !feishuError && !feishuTotp && !screenLockAsked && screenLockHere.get()) { screenLockAsked = true; screenLockSignIn(true); }
 }
 // Clear confirmation after a password change (every session is signed out, so the next step is signing in).
 function passwordSaved() {
