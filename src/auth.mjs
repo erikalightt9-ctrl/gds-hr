@@ -290,6 +290,13 @@ export function totpCode(secret, now = Date.now()) {
   const hash = createHmac('sha1', key).update(counter).digest(), offset = hash.at(-1) & 15;
   return String((hash.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(6, '0');
 }
+export function confirmUserTotp(store, userId, code) {
+  const user = store.db.prepare('SELECT * FROM users WHERE id=?').get(userId);
+  if (!user?.mfa_secret) throw new AppError('Two-factor authentication is not enabled.', 401);
+  const step = verifyTotp(user.mfa_secret, code, user.mfa_last_step);
+  store.db.prepare('UPDATE users SET mfa_last_step=? WHERE id=?').run(step, user.id);
+  return user;
+}
 function verifyTotp(secret, code, lastStep = null) {
   if (!/^\d{6}$/.test(code)) throw new AppError('Enter your six-digit authenticator code.', 401);
   const current = Math.floor(Date.now() / 30000);

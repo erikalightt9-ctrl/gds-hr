@@ -43,7 +43,11 @@ import { myEmployment } from './my-employment.mjs';
 import { myAttendanceSummary } from './attendance-summary.mjs';
 import { myBenefits, employeeBenefits, benefitsOverview, recordRemittance, saveHmo, saveAllowance, recordAllowancePayment, proofFile } from './benefits.mjs';
 import { connectFeishu, feishuStatus, saveFeishu, sendFeishuTest } from './feishu.mjs';
-import { feishuLoginStatus, saveFeishuLogin, feishuLoginAvailable, startFeishu, finishFeishu, myFeishu, unlinkFeishu } from './feishu-login.mjs';
+import { feishuLoginStatus, saveFeishuLogin, feishuLoginAvailable, startFeishu, finishFeishu, completeFeishuTotp, myFeishu, unlinkFeishu } from './feishu-login.mjs';
+import { feishuHubStatus, saveFeishuHub, feishuEmployeeMap, saveFeishuEmployee, feishuAllowlist, lookupFeishuEgressIp } from './feishu-hub.mjs';
+import { attachFeishuNotify, sendFeishuNotifyTest, testFeishuApp } from './feishu-notify.mjs';
+import { syncFeishuAttendance, feishuConflictList, resolveFeishuConflict, testFeishuAttendance } from './feishu-attendance.mjs';
+import { activeMailer, sendFeishuMailTest } from './feishu-mail.mjs';
 import { phoneCheck, setPhoneCheck, loginGate, finishPasskeyLogin, passkeyOptions, registerPasskey, myDevices, rememberDevice, fingerprintOptions, fingerprintSignIn, removePasskey, resetDevices, deviceHash, deviceTokenFromCookie, newDeviceToken } from './devices.mjs';
 import { inbox as approvalInbox, myDecisions } from './approval-chain.mjs';
 import { confirmRunPayment, confirmLoanPayment } from './payment-tracking.mjs';
@@ -117,7 +121,8 @@ export function createApp({ store, origin, setupToken, demo = false, mailer = nu
   // Fingerprint sign-in (WebAuthn) is bound to the site's host name; it needs https (or localhost).
   const webauthn = { origin, rpId: new URL(origin).hostname, rpName: 'GDS HR' };
   // Feishu group alerts: HR notices and new leave applications go to the HR group chat when set up (Settings).
-  connectFeishu(store, { origin });
+  connectFeishu(store, { origin, fetchImpl });
+  attachFeishuNotify(store);
   return http.createServer(async (req, res) => {
     let selfNotice = null;   // set for an employee's own submissions; recorded in their notification bell
     const send = (status, data) => {
@@ -219,14 +224,23 @@ export function createApp({ store, origin, setupToken, demo = false, mailer = nu
           if (url.searchParams.get('error')) throw new AppError('Feishu sign-in was cancelled.', 400);
           const done = await finishFeishu(store, { code: url.searchParams.get('code'), state: url.searchParams.get('state') }, { origin, fetchImpl });
           if (done.kind === 'link') { backTo('#feishu-linked'); return; }
+          if (done.kind === 'totp') { backTo(`#feishu-totp=${done.pendingToken}`); return; }
           const auth = issueSession(store, done.user, session(store, req.headers.cookie)?.tokenHash || '');
           backTo('', `hr_session=${auth.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${secure ? '; Secure' : ''}`);
         } catch (error) { backTo(`#feishu-error=${encodeURIComponent(error.message)}`); }
         return;
       }
+      if (pathname === '/api/login/feishu/totp' && req.method === 'POST') {
+        checkLimit(store, `feishu-totp:${visitorIp}`, 10);
+        const body = z.object({ pendingToken: z.string().regex(/^[a-f0-9]{64}$/), otp: z.string().regex(/^\d{6}$/) }).strict().parse(await readBody(req));
+        const user = completeFeishuTotp(store, body.pendingToken, body.otp);
+        const auth = issueSession(store, user, session(store, req.headers.cookie)?.tokenHash || '');
+        res.setHeader('Set-Cookie', `hr_session=${auth.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${secure ? '; Secure' : ''}`);
+        send(200, { user: auth.user, csrf: auth.csrf, demo }); return;
+      }
       if (pathname === '/api/recovery/request' && req.method === 'POST') {
         checkLimit(store, `recovery:${visitorIp}`); const body = z.object({ identifier: z.string().trim().min(1).max(80) }).strict().parse(await readBody(req));
-        send(200, { message: requestRecovery(store, body.identifier, { mailer, origin }).message }); return;
+        send(200, { message: requestRecovery(store, body.identifier, { mailer: activeMailer(store, mailer), origin }).message }); return;
       }
       if (pathname === '/api/recovery/reset' && req.method === 'POST') {
         checkLimit(store, `reset:${visitorIp}`); const body = z.object({ token: z.string().max(64), password: z.string().min(9).max(200) }).strict().parse(await readBody(req));
@@ -292,6 +306,29 @@ export function createApp({ store, origin, setupToken, demo = false, mailer = nu
       if (pathname === '/api/integrations/feishu' && req.method === 'GET') { send(200, feishuStatus(store, auth.user)); return; }
       if (pathname === '/api/integrations/feishu' && req.method === 'POST') { send(200, saveFeishu(store, auth.user, await readBody(req))); return; }
       if (pathname === '/api/integrations/feishu/test' && req.method === 'POST') { const result = await sendFeishuTest(store, auth.user); send(200, { ...result, status: feishuStatus(store, auth.user) }); return; }
+      // Feishu integration (notifications, sign-in email match, attendance, mail). Each switch is off until an administrator turns it on.
+      if (pathname === '/api/integrations/feishu-hub' && req.method === 'GET') { send(200, feishuHubStatus(store, auth.user, { origin })); return; }
+      if (pathname === '/api/integrations/feishu-hub/allowlist' && req.method === 'GET') { send(200, feishuAllowlist(store, auth.user)); return; }
+      if (pathname === '/api/integrations/feishu-hub/allowlist' && req.method === 'POST') { send(200, await lookupFeishuEgressIp(store, auth.user, { fetchImpl })); return; }
+      if (pathname === '/api/integrations/feishu-hub' && req.method === 'POST') { send(200, saveFeishuHub(store, auth.user, await readBody(req), { origin })); return; }
+      if (pathname === '/api/integrations/feishu-hub/notify/test' && req.method === 'POST') { send(200, await sendFeishuNotifyTest(store, auth.user, await readBody(req))); return; }
+      if (pathname === '/api/integrations/feishu-hub/app/test' && req.method === 'POST') { send(200, await testFeishuApp(store, auth.user)); return; }
+      if (pathname === '/api/integrations/feishu-hub/employees' && req.method === 'GET') { send(200, feishuEmployeeMap(store, auth.user)); return; }
+      if (pathname === '/api/integrations/feishu-hub/employees' && req.method === 'POST') { send(200, saveFeishuEmployee(store, auth.user, await readBody(req))); return; }
+      if (pathname === '/api/integrations/feishu-hub/attendance/sync' && req.method === 'POST') {
+        const result = await syncFeishuAttendance(store, { fetchImpl, manual: true });
+        if (result.skipped) throw new AppError(result.reason || 'Attendance sync is off.', 400);
+        if (!result.ok) throw new AppError(result.error || 'Feishu attendance sync failed.', 502);
+        send(200, result); return;
+      }
+      if (pathname === '/api/integrations/feishu-hub/attendance/test' && req.method === 'POST') { send(200, await testFeishuAttendance(store, auth.user, { fetchImpl })); return; }
+      if (pathname === '/api/integrations/feishu-hub/attendance/conflicts' && req.method === 'GET') { send(200, feishuConflictList(store, auth.user)); return; }
+      const feishuConflict = pathname.match(/^\/api\/integrations\/feishu-hub\/attendance\/conflicts\/([A-Za-z0-9-]+)$/);
+      if (feishuConflict && req.method === 'POST') { send(200, resolveFeishuConflict(store, auth.user, feishuConflict[1], await readBody(req))); return; }
+      if (pathname === '/api/integrations/feishu-hub/mail/test' && req.method === 'POST') {
+        const body = z.object({ to: z.string().trim().max(254) }).strict().parse(await readBody(req));
+        send(200, await sendFeishuMailTest(store, auth.user, { to: body.to, fallback: mailer })); return;
+      }
       // Phones and fingerprint sign-in (devices.mjs). The check is off until an administrator turns it on.
       // The phone in use is remembered when the employee opens the list or sets up a fingerprint (rememberDevice).
       const thisPhone = () => {
@@ -515,7 +552,7 @@ export function createApp({ store, origin, setupToken, demo = false, mailer = nu
       const userAction = pathname.match(/^\/api\/users\/([a-f0-9-]+)\/(reset|access|email|delete|scope|name)$/);
       if (userAction && req.method === 'POST') {
         permit(auth.user, ['admin']); const body = await readBody(req);
-        if (userAction[2] === 'reset') { const v = z.object({ resetMfa: z.boolean().default(false) }).strict().parse(body); const r = issuePasswordReset(store, auth.user, userAction[1], v.resetMfa, { mailer, origin }); const emailed = await r.delivery; send(200, { token: r.token, expires: r.expires, message: r.message, sentTo: emailed ? r.sentTo : null, emailFailed: !!r.sentTo && !emailed }); }
+        if (userAction[2] === 'reset') { const v = z.object({ resetMfa: z.boolean().default(false) }).strict().parse(body); const r = issuePasswordReset(store, auth.user, userAction[1], v.resetMfa, { mailer: activeMailer(store, mailer), origin }); const emailed = await r.delivery; send(200, { token: r.token, expires: r.expires, message: r.message, sentTo: emailed ? r.sentTo : null, emailFailed: !!r.sentTo && !emailed }); }
         else if (userAction[2] === 'delete') { const v = z.object({ confirm: z.string().max(80) }).strict().parse(body); send(200, deleteUser(store, auth.user, userAction[1], v.confirm)); }
         else if (userAction[2] === 'name') { const v = z.object({ name: z.string().max(200) }).strict().parse(body); send(200, setDisplayName(store, auth.user, userAction[1], v.name)); }
         else if (userAction[2] === 'scope') { const companies = [...new Set([...readSettings(store).departments, ...store.read().employees.map(e => e.department).filter(Boolean)])]; send(200, setAccountScope(store, auth.user, userAction[1], body, companies)); }
@@ -662,7 +699,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const tardinessCheck = () => { try { const sent = runTardinessMemos(store); if (sent.length) console.log(`Monthly tardiness memos sent: ${sent.map(s => `${s.employeeId} (${s.occurrences})`).join(', ')}.`); } catch (error) { console.error('tardiness memo check failed:', error.message); } };
   tardinessCheck(); setInterval(tardinessCheck, 3600000).unref();
   // Attendance requests waiting for HR longer than 48 hours: one HR reminder per request per day; checked every hour.
-  const requestCheck = () => { try { remindOverdueRequests(store); } catch (error) { console.error('attendance request reminder failed:', error.message); } try { refreshCases(store); } catch (error) { console.error('incomplete attendance check failed:', error.message); } try { endOfDayCheck(store); } catch (error) { console.error('end-of-day check failed:', error.message); } try { sendDailyReminders(store, new Date(), id => dpReminderLines(store, id)); } catch (error) { console.error('daily memo / notice reminder failed:', error.message); } try { applyDueSalaryChanges(store); } catch (error) { console.error('salary change apply failed:', error.message); } try { applyDueMovements(store); } catch (error) { console.error('movement apply failed:', error.message); } };
+  const requestCheck = () => { try { remindOverdueRequests(store); } catch (error) { console.error('attendance request reminder failed:', error.message); } try { refreshCases(store); } catch (error) { console.error('incomplete attendance check failed:', error.message); } try { endOfDayCheck(store); } catch (error) { console.error('end-of-day check failed:', error.message); } try { sendDailyReminders(store, new Date(), id => dpReminderLines(store, id)); } catch (error) { console.error('daily memo / notice reminder failed:', error.message); } try { applyDueSalaryChanges(store); } catch (error) { console.error('salary change apply failed:', error.message); } try { applyDueMovements(store); } catch (error) { console.error('movement apply failed:', error.message); } syncFeishuAttendance(store).then(sync => { if (sync.imported || sync.updated || sync.conflicts) console.log(`Feishu attendance: ${sync.imported || 0} imported, ${sync.updated || 0} updated, ${sync.conflicts || 0} to review.`); }).catch(error => console.error('Feishu attendance sync failed:', error.message)); };
   requestCheck(); setInterval(requestCheck, 3600000).unref();
   // Attendance reminders (5 minutes before the scheduled start / after the scheduled end, Philippine Time), every minute.
   const reminderCheck = () => runReminders(store, new Date(), { subject: origin }).catch(error => console.error('attendance reminder check failed:', error.message));
