@@ -9,7 +9,7 @@ import { checklistFor, employeeChecklist, upload201, reviewDocument, setNotAppli
 import { memoPdf, officialPdf, companyLetterheads, saveLetterhead } from './memo-letter.mjs';
 import { pendingSalaryChanges } from './salary-changes.mjs';
 import { listMovements } from './movements.mjs';
-import { recordView, requestClarification, answerClarification, recordPaperAck, ackEvidence, remindNow } from './memo-tracking.mjs';
+import { recordView, requestClarification, answerClarification, recordPaperAck, ackEvidence, remindNow, sendExplanation, explanationFile, recentExplanations } from './memo-tracking.mjs';
 import { saveMemoDraft, submitMemo, memosForApproval, publishMemo, startRevision, saveRevision, archiveMemo, deleteMemoDraft, addMemoAttachment, memoAttachment, listMemos, memoDetail, myMemos, acknowledgeMemo, memoSummary, memosForEmployee } from './memos.mjs';
 import { saveTraining, deleteTraining, assignParticipants, updateParticipant, listTrainings, trainingDetail, myTrainings, trainingSummary, trainingsForEmployee } from './trainings.mjs';
 import { dashboardOverview } from './dashboard-overview.mjs';
@@ -70,6 +70,8 @@ export async function handleHrRoutes({ req, res, pathname, url, auth, store, sen
     if ((p = m(/^\/api\/hr\/me\/memos\/([a-f0-9-]+)(?:\/(\d+))?\.pdf$/)) && method === 'GET') { const out = memoPdf(store, actor, p[1], p[2] ? Number(p[2]) : null); res.writeHead(200, pdfHeaders(out.filename, url.searchParams.has('download'))); res.end(out.body); return true; }
     if ((p = m(/^\/api\/hr\/me\/memos\/([a-f0-9-]+)\/(\d+)\/view$/)) && method === 'POST') { send(200, recordView(store, actor, p[1], Number(p[2]))); return true; }
     if ((p = m(/^\/api\/hr\/me\/memos\/([a-f0-9-]+)\/(\d+)\/clarification$/)) && method === 'POST') { send(200, requestClarification(store, actor, p[1], Number(p[2]), await readBody(req))); return true; }
+    if ((p = m(/^\/api\/hr\/me\/memos\/([a-f0-9-]+)\/(\d+)\/explanation$/)) && method === 'POST') { send(201, sendExplanation(store, actor, p[1], Number(p[2]), await readBody(req))); return true; }
+    if ((p = m(/^\/api\/hr\/me\/memo-files\/([a-f0-9-]+)$/)) && method === 'GET') { const row = explanationFile(store, actor, p[1]); res.writeHead(200, fileHeaders(row, url.searchParams.has('download'))); res.end(row.content); return true; }
     if ((p = m(/^\/api\/hr\/me\/memos\/([a-f0-9-]+)\/(\d+)\/acknowledge$/)) && method === 'POST') { send(200, acknowledgeMemo(store, actor, p[1], Number(p[2]))); return true; }
     if (pathname === '/api/hr/me/trainings' && method === 'GET') { send(200, myTrainings(store, actor)); return true; }
     if ((p = m(/^\/api\/hr\/me\/trainings\/([a-f0-9-]+)\/registration$/)) && method === 'POST') { const b = await readBody(req); send(200, updateParticipant(store, actor, p[1], actor.employeeId, { registration: b.registration })); return true; }
@@ -147,6 +149,8 @@ export async function handleHrRoutes({ req, res, pathname, url, auth, store, sen
     if (memos.overdue) items.push({ text: `${memos.overdue} overdue memo acknowledgement${memos.overdue === 1 ? '' : 's'}`, nav: 'memos' });
     if (['admin', 'hr'].includes(actor.role)) for (const mv of listMovements(store, actor).filter(x => x.canDecide)) items.push({ text: `${mv.typeLabel} for ${mv.employeeName} (effective ${mv.effectiveDate}) waiting for your approval`, nav: 'employee201', id: mv.employeeId, tab: 'employment', date: mv.requestedAt.slice(0, 10) });
     for (const c of pendingSalaryChanges(store, actor)) items.push({ text: `Salary change for ${c.employeeName} (effective ${c.effectiveDate}) waiting for your approval`, nav: 'employee201', id: c.employeeId, tab: 'compensation', date: c.requestedAt.slice(0, 10) });
+    { const listed = listMemos(store, actor), titles = new Map(listed.map(x => [x.id, x])), names = new Map(store.read().employees.map(e => [e.id, e.name]));
+      for (const x of recentExplanations(store, new Set(titles.keys()))) { const t = titles.get(x.memoId); items.push({ text: `${x.employeeIds.map(id => names.get(id) || id).join(', ')}: explanation on memo ${t.reference || ''} ${t.title}`, nav: 'memos', date: span(x.dates) }); } }
     if (memos.clarifications) items.push({ text: `${memos.clarifications} memo clarification request${memos.clarifications === 1 ? '' : 's'} waiting for an answer`, nav: 'memos' });
     send(200, { count: items.length, items }); return true;
   }

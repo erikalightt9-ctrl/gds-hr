@@ -5647,3 +5647,9 @@ body #dialog :is(.fp-peso, .cs-peso) input:not([type="checkbox"]):not([type="rad
 }
 :is(.fp-peso, .cs-peso) input::-webkit-outer-spin-button, :is(.fp-peso, .cs-peso) input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 :is(.fp-peso, .cs-peso):focus-within { border-color: #1555b8; box-shadow: 0 0 0 3px rgba(21, 85, 184, .15); }
+
+/* Memo explanations (Dec 4, 2026): the employee's written answer to a memo (e.g. a Notice to Explain). */
+.memo-expl-text { white-space: pre-wrap; }
+.memo-expl-form { margin-top: 12px; padding: 12px; border: 1px solid #DCE7FA; border-radius: 10px; background: #F8FBFF; }
+.memo-expl-form h3 { margin: 0 0 8px; font-size: 15px; }
+.memo-expl-cell { min-width: 260px; max-width: 420px; }
