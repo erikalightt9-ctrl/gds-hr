@@ -230,6 +230,8 @@ dialog.wide-dialog { width: min(980px, calc(100vw - 24px)); }
 .field-box-label { font-size: 14.5px; font-weight: 700; color: #2b2418; line-height: 1.3; }
 .field-box { min-height: 46px; padding: 12px 14px; background: #fff; border: 1px solid rgb(194 154 62 / .45); border-radius: 8px; font-size: 16px; line-height: 1.45; color: #1d1a14; overflow-wrap: anywhere; white-space: pre-wrap; display: flex; align-items: center; }
 .field-box.empty { color: #7a6f5c; font-style: italic; font-size: 15px; }
+/* Attendance-request detail: multi-line values (Reason, Decision) sit at the top of their box. */
+.ar-detail .field-box { align-items: flex-start; display: block; }
 @media (max-width: 720px) { .field-boxes { grid-template-columns: 1fr; } .profile-card { padding: 16px; } }
 /* Tables inside profile cards (children, education, history, memos, trainings) */
 .profile-card .scroll-table { border: 1px solid rgb(194 154 62 / .3); border-radius: 10px; }
@@ -1779,9 +1781,6 @@ dialog .cb-compact table th:first-child, dialog .cb-compact table td:first-child
 .ar-item p { margin: 6px 0; }
 .ar-history { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
 .ar-history li { margin-bottom: 4px; }
-.ar-facts { display: grid; grid-template-columns: minmax(120px, 30%) 1fr; gap: 6px 12px; margin: 0 0 10px; }
-.ar-facts dt { font-weight: 700; color: #6b5d4a; }
-.ar-facts dd { margin: 0; }
 .ar-check { display: flex; gap: 8px; align-items: center; }
 .ar-decide { margin-top: 12px; padding-top: 12px; border-top: 1px solid #efe4d2; }
 .ar-tiles { flex-wrap: wrap; }
