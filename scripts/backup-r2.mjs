@@ -92,7 +92,7 @@ async function connect() {
   });
   writeFileSync(files.configFile, JSON.stringify(config, null, 2), { mode: 0o600 });
   const result = await runBackup({ config, ...files });
-  process.stdout.write(`${JSON.stringify({ ok: true, newKey, encryptionKey: newKey ? config.encryptionKey : '', bucket: config.bucket, key: result.key, megabytes: Number((result.bytes / 1048576).toFixed(1)) })}\n`);
+  process.stdout.write(`${JSON.stringify({ ok: true, newKey, encryptionKey: config.encryptionKey, bucket: config.bucket, key: result.key, megabytes: Number((result.bytes / 1048576).toFixed(1)) })}\n`);
 }
 
 async function runNow(config = loadConfig(files.configFile)) {
