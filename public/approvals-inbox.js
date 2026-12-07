@@ -1,7 +1,9 @@
 // My approvals (Nov 24, 2026; Nov 25 design): requests waiting for the signed-in person's step in an approval chain
 // (leave: Supervisor → HR verification → approval; overtime: Supervisor → HR). Approve / Reject call the request's own
-// decision route. Time-correction (attendance) requests waiting for HR also appear here (Dec 7, 2026); their Review
-// button opens Attendance → Requests, where approval needs the day's times and HR verification.
+// decision route. Other HR decisions also appear here (Dec 7, 2026): time corrections, loan applications, submitted
+// late explanations, 201 documents to review and memo explanations. Those carry an item.nav and a Review button that
+// opens the screen where their decision form lives (Attendance → Requests / Explanations, Employee Loans, the 201 file,
+// Memos); the inbox never duplicates those forms.
 // Page: red hero, KPI cards, search + type / status / date filters, CSV export, table.
 const ico = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const AI = {
@@ -18,7 +20,7 @@ const TONES = ['green', 'amber', 'blue', 'violet', 'rose'];
 const ui = { q: '', type: '', status: '', from: '', to: '' };
 
 export async function inboxPage(ctx) {
-  const { api, esc, shell, toast, openRequest } = ctx;
+  const { api, esc, shell, toast, openApproval } = ctx;
   shell('<div class="loading">Loading…</div>');
   const [items, mine] = await Promise.all([api('/approvals/inbox'), api('/approvals/summary').catch(() => null)]);
   const who = name => String(name || '').split(',').map(x => x.trim());
@@ -27,13 +29,14 @@ export async function inboxPage(ctx) {
   const done = h => h.map(a => `${esc(a.step === 'supervisor' ? 'Supervisor' : a.step === 'verify' ? 'HR' : 'Approver')}: ${esc(a.decision)} · ${esc(a.by)}`).join('<br>') || '—';
   // Attendance-request history uses its own action verbs, not approval-chain steps.
   const AR_ACT = { submitted: 'Filed', review: 'Under review', info: 'Info requested', remark: 'Remark', replied: 'Employee replied', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' };
-  const steps = i => i.route === 'attendance'
+  const steps = i => i.kind === 'attendance'
     ? ((i.history || []).map(h => `${esc(AR_ACT[h.decision] || h.decision)} · ${esc(h.by)}`).join('<br>') || '—')
-    : done(i.history);
+    : (i.nav ? '—' : done(i.history));
   const firstDate = i => String(i.dates).slice(0, 10);
   const label = i => (i.ownStep ? (i.stage === 'supervisor' ? 'Endorse' : i.stage === 'verify' ? 'Verify' : 'Approve') : 'Decide without supervisor');
-  const actionCell = i => i.route === 'attendance'
-    ? `<button class="ap-ok" data-ar-review="${esc(i.reference)}">${AI.check}Review</button>`
+  // Items routed to their own screen (nav) show a Review button; chain items (leave / overtime) decide inline.
+  const actionCell = i => i.nav
+    ? `<button class="ap-ok" data-review="${esc(i.id)}" data-kind="${esc(i.kind)}">${AI.check}Review</button>`
     : `<button class="ap-ok" data-approve="${esc(i.id)}" data-kind="${esc(i.kind)}" data-own="${i.ownStep ? '1' : ''}">${AI.check}${label(i)}</button><button class="ap-no" data-reject="${esc(i.id)}" data-kind="${esc(i.kind)}">${AI.x}Reject</button>`;
   const rows = () => {
     const q = ui.q.trim().toLowerCase();
@@ -43,11 +46,12 @@ export async function inboxPage(ctx) {
   };
   const draw = () => {
     const list = rows(), kpi = (cls, icon, value, text) => `<div class="ap-kpi ap-${cls}"><span>${icon}</span><div><strong>${value}</strong><small>${text}</small></div></div>`;
-    const what = i => { const [type, ...rest] = String(i.what).split(' · '); return `<span class="ap-req ap-req-${esc(i.kind)}">${i.kind === 'overtime' ? AI.clock : i.kind === 'attendance' ? AI.doc : AI.leave}<span><strong>${esc(type)}</strong><small>${esc(rest.join(' · '))}</small></span></span>`; };
+    const ICON = { overtime: AI.clock, explanation: AI.clock, leave: AI.leave };
+    const what = i => { const [type, ...rest] = String(i.what).split(' · '); return `<span class="ap-req ap-req-${esc(i.kind)}">${ICON[i.kind] || AI.doc}<span><strong>${esc(type)}</strong><small>${esc(rest.join(' · '))}</small></span></span>`; };
     shell(`<div class="dp ap"><section class="dp-hero ap-hero"><span class="ap-hero-art">${HERO}</span><div class="dp-hello"><span>People Operations</span><h1>My Approvals</h1><p>Requests waiting for your step. Each step is recorded with your name.</p></div></section>
       <div class="ap-kpis">${kpi('blue', AI.doc, items.length, 'Total Requests')}${kpi('amber', AI.clock, items.filter(i => i.ownStep).length, 'Waiting for My Approval')}${kpi('green', AI.check, mine ? mine.approved : '—', 'Approved')}${kpi('rose', AI.x, mine ? mine.rejected : '—', 'Rejected')}</div>
       <div class="ap-tools"><label class="ap-search">${AI.search}<input type="search" data-ap="q" value="${esc(ui.q)}" placeholder="Search employee, request, or reason…" aria-label="Search employee, request, or reason"></label>
-        <select class="ap-select" data-ap="type" aria-label="Request type"><option value="">All Request Types</option><option value="leave" ${ui.type === 'leave' ? 'selected' : ''}>Leave</option><option value="overtime" ${ui.type === 'overtime' ? 'selected' : ''}>Overtime</option><option value="attendance" ${ui.type === 'attendance' ? 'selected' : ''}>Time correction</option></select>
+        <select class="ap-select" data-ap="type" aria-label="Request type"><option value="">All Request Types</option><option value="leave" ${ui.type === 'leave' ? 'selected' : ''}>Leave</option><option value="overtime" ${ui.type === 'overtime' ? 'selected' : ''}>Overtime</option><option value="attendance" ${ui.type === 'attendance' ? 'selected' : ''}>Time correction</option><option value="loan" ${ui.type === 'loan' ? 'selected' : ''}>Loan</option><option value="explanation" ${ui.type === 'explanation' ? 'selected' : ''}>Late explanation</option><option value="document" ${ui.type === 'document' ? 'selected' : ''}>201 document</option><option value="memo" ${ui.type === 'memo' ? 'selected' : ''}>Memo</option></select>
         <select class="ap-select" data-ap="status" aria-label="Status"><option value="">All Status</option><option value="mine" ${ui.status === 'mine' ? 'selected' : ''}>Waiting for my step</option><option value="other" ${ui.status === 'other' ? 'selected' : ''}>Waiting for another step</option></select>
         <details class="ap-range"><summary class="ap-select">${ui.from || ui.to ? esc(`${ui.from || '…'} – ${ui.to || '…'}`) : 'Date Range'}${AI.leave}</summary><div class="ap-pop"><label>From<input type="date" data-ap="from" value="${esc(ui.from)}"></label><label>To<input type="date" data-ap="to" value="${esc(ui.to)}"></label><button class="small" data-ap-clear>Clear dates</button></div></details>
         <button class="ap-export" data-ap-export>${AI.export}Export</button></div>
@@ -67,8 +71,8 @@ export async function inboxPage(ctx) {
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = 'my-approvals.csv'; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
         return;
       }
-      const review = e.target.closest('[data-ar-review]');
-      if (review) { const ref = review.dataset.arReview; if (openRequest) openRequest(ref); else { location.hash = '#/attendance'; } return; }
+      const review = e.target.closest('[data-review]');
+      if (review) { const it = items.find(x => String(x.id) === review.dataset.review && x.kind === review.dataset.kind); if (it && openApproval) openApproval(it); return; }
       const ok = e.target.closest('[data-approve]'), no = e.target.closest('[data-reject]');
       if (!ok && !no) return;
       let remarks = '';

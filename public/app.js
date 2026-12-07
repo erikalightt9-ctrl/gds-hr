@@ -380,6 +380,15 @@ async function goTo(nav) {
   if (page === 'trainings') return trainings.render(nav.id);
   render();
 }
+// My Approvals → open the screen where an item's decision is made (its Review button).
+function openApprovalItem(item) {
+  const n = (item && item.nav) || {};
+  if (n.to === 'requests') { requestToOpen = n.ref || ''; return goTo({ page: 'requests' }); }
+  if (n.to === 'explanations') { explanationFocus = { focus: 'review', dates: [] }; return goTo({ page: 'explanations' }); }
+  if (n.to === 'loans') return goTo({ page: 'loans' });
+  if (n.to === 'memos') return goTo({ page: 'memos' });
+  if (n.to === 'employee201') return goTo({ page: 'employee201', id: n.id, tab: n.tab || 'requirements' }).then(() => { try { showReviewButtons(); } catch { /* buttons appear after the tab renders */ } });
+}
 function overview() {
   const runs = state.runs.filter(r => r.status === 'posted'), last = runs.at(-1), pending = state.leaves.filter(l => l.status === 'pending').length;
   return heading('A clear view of your people.', 'Your leave, attendance, and payroll workspace—all in one place.', '<button class="primary" data-nav="payroll">Open payroll →</button>') +
@@ -904,7 +913,7 @@ function render() {
   const views = { overview, employees: employeesPage, attendance: attendancePage, leave: leavePage, payroll: payrollPage, loans: loansPage, deductions: deductionsPage, holidays: holidaysPage, rules: rulesPage };
   if (page === 'audit') { auditPage().catch(e => toast(e.message)); return; }
   if (page === 'movements') { shell('<div data-mv-page><div class="loading">Loading…</div></div>'); import('./movements-ui.js').then(m => m.mountMovements(document.querySelector('[data-mv-page]'), { api, esc, badge, toast, openDialog, dialog, today })).catch(e => toast(e.message)); return; }
-  if (page === 'myapprovals') { import('./approvals-inbox.js').then(m => m.inboxPage({ api, esc, shell, heading, table, badge, toast, openRequest: ref => { requestToOpen = ref; attendanceView = 'requests'; page = 'attendance'; render(); } })).catch(e => toast(e.message)); return; }
+  if (page === 'myapprovals') { import('./approvals-inbox.js').then(m => m.inboxPage({ api, esc, shell, heading, table, badge, toast, openApproval: openApprovalItem })).catch(e => toast(e.message)); return; }
   if (page === 'approvals' || page === 'users') { import('./access-ui.js').then(m => m[page === 'users' ? 'usersPage' : 'approvalsPage']({ api, esc, shell, heading, table, badge, account: () => account() })).catch(e => toast(e.message)); return; }
   if (page === 'reports') { reportsPage().catch(e => toast(e.message)); return; }
   // An unknown page (old link, mistyped address) opens the dashboard instead of failing with 'views[page] is not a function'.

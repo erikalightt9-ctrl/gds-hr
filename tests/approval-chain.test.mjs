@@ -86,9 +86,24 @@ test('My approvals lists time-correction requests for HR, with a Review route, n
   try {
     const r = submitAttendanceRequest(store, worker, { category: 'forgot-in', date: '2026-09-21', timeIn: '09:00', reasonType: 'Internet or power outage', reason: 'Power outage at home this morning delayed my arrival at the office', location: 'Head office' });
     const mine = inbox(store, admin).filter(i => i.kind === 'attendance');
-    assert.deepEqual(mine.map(i => [i.reference, i.route, i.ownStep]), [[r.reference, 'attendance', true]]);
+    assert.deepEqual(mine.map(i => [i.reference, i.nav.to, i.ownStep]), [[r.reference, 'requests', true]]);
     assert.match(mine[0].what, /Time correction/);
     assert.equal(inbox(store, boss).filter(i => i.kind === 'attendance').length, 0, 'a Supervisor does not decide time corrections');
+  } finally { store.close(); }
+});
+
+test('My approvals also surfaces loan applications and submitted late explanations, each with a Review route', async () => {
+  const { inbox } = await import('../src/approval-chain.mjs');
+  const store = await fixture();
+  const admin = { username: 'admin', role: 'admin' };
+  try {
+    store.db.prepare('INSERT INTO loan_applications(id,employee_id,status,data) VALUES(?,?,?,?)')
+      .run('la1', 'EMP-001', 'pending', JSON.stringify({ id: 'la1', employeeId: 'EMP-001', type: 'Salary Loan', amount: 5000, months: 5, purpose: 'Tuition', appliedAt: '2026-12-05T01:00:00.000Z', status: 'pending' }));
+    store.db.prepare('INSERT INTO attendance_explanations(id,employee_id,data) VALUES(?,?,?)')
+      .run('ex1', 'EMP-001', JSON.stringify({ id: 'ex1', employeeId: 'EMP-001', date: '2026-12-04', reason: 'Traffic', status: 'pending', lateMinutes: 25 }));
+    const kinds = inbox(store, admin).filter(i => ['loan', 'explanation'].includes(i.kind));
+    assert.deepEqual(kinds.map(i => [i.kind, i.nav.to, i.ownStep]).sort(), [['explanation', 'explanations', true], ['loan', 'loans', true]]);
+    assert.match(kinds.find(i => i.kind === 'loan').what, /Salary Loan/);
   } finally { store.close(); }
 });
 
