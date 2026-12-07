@@ -52,7 +52,7 @@ $save.Anchor = 'Bottom','Right'
 $form.Controls.Add($save)
 $form.AcceptButton = $save
 
-function Show-EncryptionKey($key) {
+function Show-EncryptionKey($key, $isNew) {
   $dlg = New-Object System.Windows.Forms.Form
   $dlg.Text = 'Backup encryption key - save this now'
   $dlg.ClientSize = New-Object System.Drawing.Size(560, 220)
@@ -60,7 +60,11 @@ function Show-EncryptionKey($key) {
   $dlg.FormBorderStyle = 'FixedDialog'; $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
   $dlg.Font = New-Object System.Drawing.Font('Segoe UI', 9)
   $note = New-Object System.Windows.Forms.Label
-  $note.Text = "Save this key now in a password manager or on paper kept OUTSIDE this PC. Without it the backups cannot be opened if this PC is lost or its disk fails. Do not paste it into any chat or email."
+  if ($isNew) {
+    $note.Text = "This is your NEW backup encryption key. Save it now in a password manager or on paper kept OUTSIDE this PC. Without it the backups cannot be opened if this PC is lost or its disk fails. Do not paste it into any chat or email."
+  } else {
+    $note.Text = "This is your backup encryption key. Make sure a copy is saved OUTSIDE this PC (password manager or paper). Without it the backups cannot be opened if this PC is lost or its disk fails. Do not paste it into any chat or email."
+  }
   $note.Location = New-Object System.Drawing.Point(20, 16)
   $note.Size = New-Object System.Drawing.Size(520, 72)
   $dlg.Controls.Add($note)
@@ -95,31 +99,42 @@ $save.Add_Click({
   $status.Text = 'Saving and testing the connection...'
   $form.Refresh()
 
+  # Node prints an "SQLite is experimental" notice to stderr; PowerShell 5.1 would otherwise treat that as a fatal error.
+  # Silence the notice and keep going on stderr, then read the exit code to tell success from failure.
   $errFile = [System.IO.Path]::GetTempFileName()
+  $out = $null; $code = 1
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
   try {
+    $env:NODE_NO_WARNINGS = '1'
     $env:R2_ACCESS_KEY_ID = $id
     $env:R2_SECRET_ACCESS_KEY = $secret
     $out = & node $script connect 2> $errFile
     $code = $LASTEXITCODE
+  } catch {
+    $code = 1
+    Set-Content -Path $errFile -Value $_.Exception.Message
   } finally {
     Remove-Item Env:\R2_ACCESS_KEY_ID -ErrorAction SilentlyContinue
     Remove-Item Env:\R2_SECRET_ACCESS_KEY -ErrorAction SilentlyContinue
+    Remove-Item Env:\NODE_NO_WARNINGS -ErrorAction SilentlyContinue
+    $ErrorActionPreference = $prev
   }
   $err = (Get-Content $errFile -Raw -ErrorAction SilentlyContinue)
   Remove-Item $errFile -Force -ErrorAction SilentlyContinue
 
-  if ($code -eq 0) {
-    $line = ($out | Where-Object { $_ -match '^\{' } | Select-Object -Last 1)
-    $info = $null
-    if ($line) { try { $info = $line | ConvertFrom-Json } catch { } }
+  $line = ($out | Where-Object { $_ -match '^\s*\{.*"ok"' } | Select-Object -Last 1)
+  $info = $null
+  if ($line) { try { $info = $line | ConvertFrom-Json } catch { } }
+
+  if ($code -eq 0 -and $info -and $info.ok) {
     $secretBox.Clear()
-    if ($info -and $info.newKey) { Show-EncryptionKey $info.encryptionKey }
-    $mb = if ($info) { $info.megabytes } else { '' }
+    Show-EncryptionKey $info.encryptionKey ([bool]$info.newKey)
     $status.ForeColor = [System.Drawing.Color]::ForestGreen
-    $status.Text = "Connected. A first backup was uploaded to $($info.bucket) ($mb MB). The daily backup runs on its own."
-    [System.Windows.Forms.MessageBox]::Show('R2 off-site backup is connected. A first backup uploaded successfully.', 'Connect R2', 'OK', 'Information') | Out-Null
+    $status.Text = "Connected. A backup was uploaded to $($info.bucket) ($($info.megabytes) MB). The daily backup now runs on its own."
+    [System.Windows.Forms.MessageBox]::Show('R2 off-site backup is connected. A backup uploaded successfully.', 'Connect R2', 'OK', 'Information') | Out-Null
   } else {
-    $msg = if ($err) { ($err -replace '^Error:\s*', '').Trim() } else { 'The keys could not be saved. Check the keys and try again.' }
+    $msg = if ($err -and $err.Trim()) { ($err -replace '(?m)^Error:\s*', '').Trim() } else { 'The keys could not be saved. Check the keys and try again.' }
     $status.ForeColor = [System.Drawing.Color]::Firebrick
     $status.Text = $msg
     [System.Windows.Forms.MessageBox]::Show($msg, 'Connect R2 - not connected', 'OK', 'Error') | Out-Null
