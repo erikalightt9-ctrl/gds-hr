@@ -7,6 +7,7 @@
 // before a waiting Supervisor only with a written reason (recorded as an override). Anyone who owns the current or a
 // later step may reject, with a reason. Approved requests are final, as before.
 import { AppError } from './service.mjs';
+import { ensure as ensureRequests, CATEGORIES as REQUEST_CATEGORIES, STATUS_LABELS as REQUEST_STATUS } from './attendance-requests.mjs';
 
 export const STEP_LABELS = { supervisor: 'Supervisor', verify: 'HR verification', approve: 'Approval' };
 const STEP_ROLES = {
@@ -88,6 +89,15 @@ export function inbox(store, actor) {
     if (!mine || o.employeeId === actor.employeeId) continue;
     items.push({ kind: 'overtime', id: o.id, reference: '', employeeId: o.employeeId, employeeName: names.get(o.employeeId) || o.employeeId, what: `Overtime · ${o.hours} h${o.startTime ? ` (${o.startTime}–${o.endTime})` : ''}`, dates: o.date, reason: o.reason || '', stage, stageLabel: STEP_LABELS[stage], ownStep: own, history: o.approvals || [] });
   }
+  // Attendance correction (time correction) requests waiting for HR: Admin / HR decide them in Attendance → Requests,
+  // where approval needs the day's times and HR verification, so the inbox links there (route 'attendance') rather than
+  // offering a one-click approve.
+  if (['admin', 'hr'].includes(actor.role)) {
+    ensureRequests(store);
+    for (const r of store.db.prepare("SELECT data FROM attendance_requests WHERE status IN ('pending','review') ORDER BY rowid DESC").all().map(x => JSON.parse(x.data))) {
+      items.push({ kind: 'attendance', id: r.id, reference: r.reference || '', employeeId: r.employeeId, employeeName: names.get(r.employeeId) || r.employeeName || r.employeeId, what: `Time correction · ${REQUEST_CATEGORIES[r.category] || r.category}`, dates: r.date, reason: r.reason || '', stage: 'approve', stageLabel: REQUEST_STATUS[r.status] || 'Pending HR approval', ownStep: true, route: 'attendance', history: (r.history || []).map(h => ({ step: 'request', decision: h.action, by: h.by })) });
+    }
+  }
   return items.sort((a, b) => b.dates.localeCompare(a.dates));
 }
 
@@ -101,6 +111,13 @@ export function myDecisions(store, actor) {
     const mine = (r.approvals || []).filter(a => a.by === actor.username);
     if (mine.some(a => a.decision === 'rejected')) rejected += 1;
     else if (mine.some(a => ['endorsed', 'verified', 'approved', 'overridden'].includes(a.decision))) approved += 1;
+  }
+  // Attendance correction requests this person approved / rejected (recorded in the request history).
+  ensureRequests(store);
+  for (const r of store.db.prepare('SELECT data FROM attendance_requests').all().map(x => JSON.parse(x.data))) {
+    const mine = (r.history || []).filter(h => h.by === actor.username);
+    if (mine.some(h => h.action === 'rejected')) rejected += 1;
+    else if (mine.some(h => h.action === 'approved')) approved += 1;
   }
   return { approved, rejected };
 }
