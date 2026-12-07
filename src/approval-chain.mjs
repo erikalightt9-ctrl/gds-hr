@@ -8,6 +8,10 @@
 // later step may reject, with a reason. Approved requests are final, as before.
 import { AppError } from './service.mjs';
 import { ensure as ensureRequests, CATEGORIES as REQUEST_CATEGORIES, STATUS_LABELS as REQUEST_STATUS } from './attendance-requests.mjs';
+import { documentSummary } from './documents201.mjs';
+import { recentExplanations } from './memo-tracking.mjs';
+import { listMemos } from './memos.mjs';
+import { HR_TEAM } from './roles.mjs';
 
 export const STEP_LABELS = { supervisor: 'Supervisor', verify: 'HR verification', approve: 'Approval' };
 const STEP_ROLES = {
@@ -89,16 +93,41 @@ export function inbox(store, actor) {
     if (!mine || o.employeeId === actor.employeeId) continue;
     items.push({ kind: 'overtime', id: o.id, reference: '', employeeId: o.employeeId, employeeName: names.get(o.employeeId) || o.employeeId, what: `Overtime · ${o.hours} h${o.startTime ? ` (${o.startTime}–${o.endTime})` : ''}`, dates: o.date, reason: o.reason || '', stage, stageLabel: STEP_LABELS[stage], ownStep: own, history: o.approvals || [] });
   }
-  // Attendance correction (time correction) requests waiting for HR: Admin / HR decide them in Attendance → Requests,
-  // where approval needs the day's times and HR verification, so the inbox links there (route 'attendance') rather than
-  // offering a one-click approve.
+  // Other requests waiting for an HR decision. Each is surfaced here but opened on its own screen through the Review
+  // button (item.nav): the decision form and its checks live on that screen, so the inbox never duplicates them.
+  const peso = n => '₱' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const enrich = extra => ({ reference: '', reason: '', ownStep: true, history: [], stage: 'approve', ...extra });
+  // Time corrections (AR-…) → Attendance → Requests.
   if (['admin', 'hr'].includes(actor.role)) {
     ensureRequests(store);
-    for (const r of store.db.prepare("SELECT data FROM attendance_requests WHERE status IN ('pending','review') ORDER BY rowid DESC").all().map(x => JSON.parse(x.data))) {
-      items.push({ kind: 'attendance', id: r.id, reference: r.reference || '', employeeId: r.employeeId, employeeName: names.get(r.employeeId) || r.employeeName || r.employeeId, what: `Time correction · ${REQUEST_CATEGORIES[r.category] || r.category}`, dates: r.date, reason: r.reason || '', stage: 'approve', stageLabel: REQUEST_STATUS[r.status] || 'Pending HR approval', ownStep: true, route: 'attendance', history: (r.history || []).map(h => ({ step: 'request', decision: h.action, by: h.by })) });
+    for (const r of store.db.prepare("SELECT data FROM attendance_requests WHERE status IN ('pending','review') ORDER BY rowid DESC").all().map(x => JSON.parse(x.data)))
+      items.push(enrich({ kind: 'attendance', id: r.id, reference: r.reference || '', employeeId: r.employeeId, employeeName: names.get(r.employeeId) || r.employeeName || r.employeeId, what: `Time correction · ${REQUEST_CATEGORIES[r.category] || r.category}`, dates: r.date, reason: r.reason || '', stageLabel: REQUEST_STATUS[r.status] || 'Pending HR approval', nav: { to: 'requests', ref: r.reference || '' }, history: (r.history || []).map(h => ({ step: 'request', decision: h.action, by: h.by })) }));
+  }
+  // Loan applications → Employee Loans.
+  if (['admin', 'hr', 'payroll'].includes(actor.role))
+    for (const a of store.db.prepare("SELECT data FROM loan_applications WHERE status='pending' ORDER BY rowid DESC").all().map(x => JSON.parse(x.data)))
+      items.push(enrich({ kind: 'loan', id: a.id, employeeId: a.employeeId, employeeName: names.get(a.employeeId) || a.employeeId, what: `Loan · ${a.type} ${peso(a.amount)}${a.months ? ` (${a.months} mo)` : ''}`, dates: (a.appliedAt || '').slice(0, 10), reason: a.purpose || '', stageLabel: 'Waiting for approval', nav: { to: 'loans' } }));
+  // Submitted late explanations waiting for HR → Attendance → Explanations.
+  if (['admin', 'hr'].includes(actor.role))
+    for (const e of store.db.prepare("SELECT data FROM attendance_explanations WHERE json_extract(data,'$.status')='pending' ORDER BY rowid DESC").all().map(x => JSON.parse(x.data)))
+      items.push(enrich({ kind: 'explanation', id: e.id, employeeId: e.employeeId, employeeName: names.get(e.employeeId) || e.employeeId, what: `Late explanation${e.lateMinutes != null ? ` · ${e.lateMinutes} min` : ''}`, dates: e.date, reason: e.reason || e.explanation || '', stageLabel: 'To review', nav: { to: 'explanations' } }));
+  // 201 document uploads to review → that employee's 201 file.
+  if (HR_TEAM.includes(actor.role)) {
+    let toReview;
+    try { toReview = documentSummary(store, actor).toReview || []; } catch { toReview = []; }
+    for (const r of toReview)
+      items.push(enrich({ kind: 'document', id: r.employeeId, employeeId: r.employeeId, employeeName: r.name || names.get(r.employeeId) || r.employeeId, what: `201 documents · ${r.requirements.length} to review`, dates: (r.uploadedAt || []).map(d => String(d).slice(0, 10)).sort().at(-1) || '', reason: r.requirements.join(', '), stageLabel: 'To review', nav: { to: 'employee201', id: r.employeeId, tab: 'requirements' } }));
+  }
+  // Written explanations employees sent on a memo → Memos.
+  if (['admin', 'hr'].includes(actor.role)) {
+    let titles;
+    try { titles = new Map(listMemos(store, actor).map(x => [x.id, x])); } catch { titles = new Map(); }
+    for (const x of recentExplanations(store, new Set(titles.keys()))) {
+      const t = titles.get(x.memoId) || {};
+      items.push(enrich({ kind: 'memo', id: x.memoId, employeeId: x.employeeIds[0] || '', employeeName: x.employeeIds.map(id => names.get(id) || id).join(', '), what: `Memo explanation${t.reference ? ` · ${t.reference}` : ''}`, dates: (x.dates || []).slice().sort().at(-1) || '', reason: t.title || '', stageLabel: 'Employee explanation', nav: { to: 'memos' } }));
     }
   }
-  return items.sort((a, b) => b.dates.localeCompare(a.dates));
+  return items.sort((a, b) => String(b.dates).localeCompare(String(a.dates)));
 }
 
 // My approvals summary (Nov 25, 2026): leave and overtime requests on which this person recorded a step.
