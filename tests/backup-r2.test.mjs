@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { signRequest, encryptBackup, decryptBackup, snapshotDatabase, runBackup, backupDue, backupKey, keysToDelete, validateConfig } from '../src/backup-r2.mjs';
+import { signRequest, encryptBackup, decryptBackup, snapshotDatabase, runBackup, backupDue, backupKey, keysToDelete, validateConfig, configFromKeys } from '../src/backup-r2.mjs';
 
 const tempDir = () => mkdtempSync(path.join(tmpdir(), 'gds-backup-test-'));
 
@@ -69,6 +69,23 @@ test('setup is validated: endpoint, bucket, keys and a 32-byte encryption key', 
   assert.throws(() => validateConfig({ ...ok, bucket: 'HRM System' }), /bucket/i);
   assert.throws(() => validateConfig({ ...ok, encryptionKey: 'short' }), /encryption key/i);
   assert.throws(() => validateConfig({ ...ok, time: '25:00' }), /time/i);
+});
+
+test('configFromKeys keeps the saved endpoint, bucket and encryption key, and needs both keys', () => {
+  const existing = { endpoint: 'https://acct.r2.cloudflarestorage.com', bucket: 'gds-hr-backups', time: '18:30', keepDays: 30, encryptionKey: randomBytes(32).toString('base64') };
+  const { config, newKey } = configFromKeys(existing, { accessKeyId: '  AKID  ', secretAccessKey: ' SECRET ' });
+  assert.equal(newKey, false, 'an existing encryption key is reused');
+  assert.equal(config.encryptionKey, existing.encryptionKey, 'the saved key is kept');
+  assert.equal(config.accessKeyId, 'AKID'); assert.equal(config.secretAccessKey, 'SECRET');
+  assert.equal(config.endpoint, existing.endpoint); assert.equal(config.bucket, 'gds-hr-backups');
+  assert.deepEqual(validateConfig(config), config, 'the result is a valid config');
+
+  const fresh = configFromKeys({ endpoint: existing.endpoint }, { accessKeyId: 'AKID', secretAccessKey: 'SECRET' });
+  assert.equal(fresh.newKey, true, 'a first-time setup makes a new encryption key');
+  assert.equal(Buffer.from(fresh.config.encryptionKey, 'base64').length, 32);
+
+  assert.throws(() => configFromKeys(existing, { accessKeyId: 'AKID', secretAccessKey: '' }), /Access Key ID and the Secret/);
+  assert.throws(() => configFromKeys({}, { accessKeyId: 'AKID', secretAccessKey: 'SECRET' }), /endpoint/i, 'no saved endpoint is refused');
 });
 
 test('runBackup uploads the encrypted snapshot, removes expired backups and records the result', async () => {

@@ -28,6 +28,24 @@ export function loadConfig(file) {
   if (!existsSync(file)) return null;
   return validateConfig({ time: '18:30', keepDays: 30, ...JSON.parse(readFileSync(file, 'utf8')) });
 }
+// Build a validated config from a pair of pasted R2 keys, keeping the endpoint, bucket, time, days and encryption key
+// already on this PC (a new encryption key is made only the first time). Used by the console setup and the Connect R2
+// dialog. Returns { config, newKey } so the caller can show the new encryption key once.
+export function configFromKeys(existing = {}, input = {}) {
+  const accessKeyId = (input.accessKeyId || '').trim();
+  const secretAccessKey = (input.secretAccessKey || '').trim();
+  if (!accessKeyId || !secretAccessKey) throw new Error('Paste both the Access Key ID and the Secret Access Key.');
+  const newKey = !existing.encryptionKey;
+  const config = validateConfig({
+    endpoint: (input.endpoint || existing.endpoint || '').trim(),
+    bucket: (input.bucket || existing.bucket || 'gds-hr-backups').trim(),
+    time: input.time || existing.time || '18:30',
+    keepDays: Number(input.keepDays ?? existing.keepDays ?? 30),
+    accessKeyId, secretAccessKey,
+    encryptionKey: existing.encryptionKey || randomBytes(32).toString('base64'),
+  });
+  return { config, newKey };
+}
 
 // ---------- AWS Signature Version 4 (header-based) ----------
 export function signRequest({ method, url, region = REGION, accessKeyId, secretAccessKey, headers = {}, payloadHash, now = new Date() }) {
