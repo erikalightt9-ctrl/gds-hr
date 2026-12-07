@@ -1,6 +1,5 @@
 // Data sheet review (HR) and Settings (System Administrator).
 import { fmtDateTime, who } from './hr-common.js';
-import { mountFeishuHub } from './feishu-admin.js';
 
 export function createAdmin(ctx) {
   const { api, esc, toast, openDialog, dialog, shell, heading } = ctx;
@@ -195,7 +194,7 @@ export function createAdmin(ctx) {
     phoneSignIn(form);
     feishuAlerts(form);
     feishuSignIn(form);
-    mountFeishuHub(ctx, form);
+    import('./feishu-admin.js').then(m => m.mountFeishuHub(ctx, form)).catch(() => {});
     document.querySelector('.st-tabs').addEventListener('click', event => {
       const b = event.target.closest('[data-st-jump]'); if (!b) return;
       document.querySelectorAll('.st-tabs button').forEach(x => x.classList.toggle('active', x === b));

@@ -10,7 +10,7 @@ import { validFile } from './documents201.mjs';
 import { HR_MANAGERS, HR_TEAM } from './roles.mjs';
 import { remittanceOnlyIds } from './remittance-only.mjs';
 import { fullNameOf } from './staff-names.mjs';
-import { ACK_WORDING, ACK_BUTTON, STATUS_LABELS, dueDate, recipientDetail, recipientStatus, eventsFor, noteAcknowledged, ensureTracking } from './memo-tracking.mjs';
+import { ACK_WORDING, ACK_BUTTON, STATUS_LABELS, dueDate, recipientDetail, recipientStatus, eventsFor, noteAcknowledged, ensureTracking, explanationsOf } from './memo-tracking.mjs';
 export const MEMO_COMPANIES = ['GDS CAPITAL INC.', 'Philippine Dragon Media Network', 'PDMN RECHARGE'];
 export const CONFIDENTIAL_CATEGORY = 'Confidential HR notice';
 
@@ -224,7 +224,7 @@ export function myMemos(store, actor) {
     const events = eventsFor(store, memo.id, v.version, actor.employeeId), due = v.ackRequired ? dueDate(state, employee, v, r.assigned_at) : '';
     const status = recipientStatus(memo, v, r, events, due, today);
     const clarifications = events.filter(e => e.kind === 'clarification').map(q => { const a = events.find(e => e.kind === 'answer' && e.questionId === q.id); return { question: q.question, askedAt: q.at, answer: a?.answer || '', answeredAt: a?.at || '' }; });
-    return { memoId: memo.id, version: r.version, latest: memo.version === r.version, archived: memo.status === 'archived', title: v.title, category: v.category, reference: v.reference, issueDate: v.issueDate, effectiveDate: v.effectiveDate || '', body: v.body, changeNote: v.changeNote, attachments: v.attachments.map(a => ({ id: a.id, name: a.name })), ackRequired: v.ackRequired, ackDeadline: due, assignedAt: r.assigned_at, acknowledgedAt: r.acknowledged_at, manualAck: String(r.ack_user || '').startsWith('manual:'), overdue: status === 'overdue', status, statusLabel: STATUS_LABELS[status], clarifications, ackWording: ACK_WORDING, ackButton: ACK_BUTTON };
+    return { memoId: memo.id, version: r.version, latest: memo.version === r.version, archived: memo.status === 'archived', title: v.title, category: v.category, reference: v.reference, issueDate: v.issueDate, effectiveDate: v.effectiveDate || '', body: v.body, changeNote: v.changeNote, attachments: v.attachments.map(a => ({ id: a.id, name: a.name })), ackRequired: v.ackRequired, ackDeadline: due, assignedAt: r.assigned_at, acknowledgedAt: r.acknowledged_at, manualAck: String(r.ack_user || '').startsWith('manual:'), overdue: status === 'overdue', status, statusLabel: STATUS_LABELS[status], clarifications, explanations: explanationsOf(events), ackWording: ACK_WORDING, ackButton: ACK_BUTTON };
   }).filter(Boolean).sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.version - a.version);
 }
 export function acknowledgeMemo(store, actor, memoId, version) {
