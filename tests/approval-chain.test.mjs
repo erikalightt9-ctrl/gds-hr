@@ -77,6 +77,21 @@ test('My approvals: with no Supervisor account for the team, the request waits f
   } finally { store.close(); }
 });
 
+test('My approvals lists time-correction requests for HR, with a Review route, not for a Supervisor', async () => {
+  const { inbox } = await import('../src/approval-chain.mjs');
+  const { submitAttendanceRequest } = await import('../src/attendance-requests.mjs');
+  const store = await fixture();
+  const worker = { username: 'employee1', role: 'employee', employeeId: 'EMP-001' };
+  const admin = { username: 'admin', role: 'admin' };
+  try {
+    const r = submitAttendanceRequest(store, worker, { category: 'forgot-in', date: '2026-09-21', timeIn: '09:00', reasonType: 'Internet or power outage', reason: 'Power outage at home this morning delayed my arrival at the office', location: 'Head office' });
+    const mine = inbox(store, admin).filter(i => i.kind === 'attendance');
+    assert.deepEqual(mine.map(i => [i.reference, i.route, i.ownStep]), [[r.reference, 'attendance', true]]);
+    assert.match(mine[0].what, /Time correction/);
+    assert.equal(inbox(store, boss).filter(i => i.kind === 'attendance').length, 0, 'a Supervisor does not decide time corrections');
+  } finally { store.close(); }
+});
+
 test('overtime: the Supervisor approves the work, then HR decides the hours', async () => {
   const { fileOvertime, decideOvertime } = await import('../src/overtime.mjs');
   const store = await fixture();
