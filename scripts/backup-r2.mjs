@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { backupFiles, loadConfig, validateConfig, runBackup, backupStatus, decryptBackup } from '../src/backup-r2.mjs';
+import { backupFiles, loadConfig, validateConfig, configFromKeys, runBackup, backupStatus, decryptBackup } from '../src/backup-r2.mjs';
 
 const dataDir = path.resolve(process.env.HR_DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '../data'));
 const files = backupFiles(dataDir);
@@ -79,6 +79,22 @@ async function setup() {
   await runNow(config);
 }
 
+// Non-interactive: the Connect R2 dialog passes the two keys as environment variables (never on the command line, where
+// they would be visible in the process list), and reads the single JSON line printed on success. The endpoint, bucket,
+// time and days already saved on this PC are kept; a new encryption key is made only the first time.
+async function connect() {
+  const existing = existsSync(files.configFile) ? JSON.parse(readFileSync(files.configFile, 'utf8')) : {};
+  const { config, newKey } = configFromKeys(existing, {
+    accessKeyId: process.env.R2_ACCESS_KEY_ID,
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+    endpoint: process.env.R2_ENDPOINT,
+    bucket: process.env.R2_BUCKET,
+  });
+  writeFileSync(files.configFile, JSON.stringify(config, null, 2), { mode: 0o600 });
+  const result = await runBackup({ config, ...files });
+  process.stdout.write(`${JSON.stringify({ ok: true, newKey, encryptionKey: config.encryptionKey, bucket: config.bucket, key: result.key, megabytes: Number((result.bytes / 1048576).toFixed(1)) })}\n`);
+}
+
 async function runNow(config = loadConfig(files.configFile)) {
   if (!config) throw new Error('Backups are not set up yet. Run: npm run backup:setup');
   const result = await runBackup({ config, ...files });
@@ -105,6 +121,6 @@ async function restore(input, output) {
 }
 
 const [command = 'run', ...args] = process.argv.slice(2);
-const commands = { setup, run: () => runNow(), status, restore: () => restore(...args) };
-if (!commands[command]) { console.error(`Unknown command "${command}". Use setup, run, status or restore.`); process.exit(1); }
+const commands = { setup, connect, run: () => runNow(), status, restore: () => restore(...args) };
+if (!commands[command]) { console.error(`Unknown command "${command}". Use setup, connect, run, status or restore.`); process.exit(1); }
 Promise.resolve(commands[command]()).catch(error => { console.error(`Error: ${error.message}`); process.exit(1); });

@@ -15,6 +15,7 @@
     "lint": "eslint . --max-warnings=0",
     "backup": "node scripts/backup-r2.mjs run",
     "backup:setup": "node scripts/backup-r2.mjs setup",
+    "backup:connect": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/connect-r2.ps1",
     "backup:status": "node scripts/backup-r2.mjs status",
     "backup:restore": "node scripts/backup-r2.mjs restore"
   },
