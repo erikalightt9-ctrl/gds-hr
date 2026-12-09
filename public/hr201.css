@@ -1909,6 +1909,14 @@ button.ln-title-card.active { background: #fff0c4; border-color: #d9b85c; }
 .att-chip-holiday { background: #fff6d6; color: #7a5a00; border-color: #e3c568; }
 .att-chip-leave { background: #e6f5ea; color: #1d6b35; border-color: #9cd3ac; }
 .att-chip-wfh { background: #e3f4f4; color: #12635f; border-color: #92cfcb; }
+/* Clickable legend chips: each filters the day table to that status (Dec 9, 2026) */
+.att-chip-btn { cursor: pointer; font-family: inherit; line-height: 1.4; transition: box-shadow .12s, transform .12s, opacity .12s; }
+.att-chip-btn:hover:not(:disabled) { box-shadow: 0 1px 4px rgba(0,0,0,.18); transform: translateY(-1px); }
+.att-chip-btn:focus-visible { outline: 2px solid #1555b8; outline-offset: 1px; }
+.att-chip-btn.att-chip-on { box-shadow: 0 0 0 2px #082d70; }
+.att-chip-btn:disabled { opacity: .4; cursor: default; }
+.att-chip-n { display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 999px; background: rgba(0,0,0,.14); font-size: 10px; font-weight: 700; }
+.att-chip-none .att-chip-n { background: rgba(255,255,255,.3); }
 .att-overdue { color: #b31f2b; }
 
 /* Memo viewer (Company Communications policy, Nov 20, 2026): official PDF inside TimeHub, status chips, acknowledgment box. */
