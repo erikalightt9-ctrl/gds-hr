@@ -92,12 +92,13 @@ export function geofence(reading, workplace) {
   return { status, distance: Math.round(distance), radius: workplace.radiusMeters, poorAccuracy: reading.accuracy > Math.min(100, workplace.radiusMeters) };
 }
 // 'Erika Hernando – Time In: 9:00 AM – Location: Office' (first and last name, 12-hour time).
-export function attendanceAlert(store, employee, kind, time, location) {
+export function attendanceAlert(store, employee, kind, date, time, location) {
   const personal = JSON.parse(store.db.prepare("SELECT data FROM employee_profiles WHERE employee_id=? AND section='personal'").get(employee.id)?.data ?? '{}');
   const [last, given = ''] = String(employee.name || '').split(',').map(x => x.trim());
   const name = personal.firstName && personal.lastName ? `${personal.firstName} ${personal.lastName}` : [given.split(' ')[0], last].filter(Boolean).join(' ') || employee.name;
   const [h, m] = String(time || '').split(':').map(Number), clock = Number.isFinite(h) ? `${h % 12 || 12}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` : time;
-  return `${name} – Time ${kind === 'in' ? 'In' : 'Out'}: ${clock} – Location: ${location}`;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : String(date || 'Date unavailable');
+  return `${name} – Date: ${day} – Time ${kind === 'in' ? 'In' : 'Out'}: ${clock} – Location: ${location}`;
 }
 // Flexible time (Nov 24, 2026): any hours, but a time in after the usual time in (+15 min) or a time out before the
 // usual time out or more than 30 minutes after it, on a scheduled workday, needs a reason (off-site already has one).
@@ -227,7 +228,7 @@ export function punch(store, actor, input, now = new Date(), { ip = '', userAgen
     // HR / Feishu attendance alert (Nov 20, 2026): full name, time in / out and the location only. 'Office' only when the
     // device is on the office Wi-Fi; otherwise the exact address recorded with the punch (the address the employee
     // confirmed off-site, or the office's own address when the office GPS area accepted it without the Wi-Fi).
-    store.notify(null, attendanceAlert(store, employee, value.kind, event.time, network.office ? 'Office' : event.address || detected?.formatted || (value.mode === 'office' && officeArea ? companyOf(store).officeAddress || 'Office area (not on the office Wi-Fi)' : 'Location unavailable')));
+    store.notify(null, attendanceAlert(store, employee, value.kind, event.workDate, event.time, network.office ? 'Office' : event.address || detected?.formatted || (value.mode === 'office' && officeArea ? companyOf(store).officeAddress || 'Office area (not on the office Wi-Fi)' : 'Location unavailable')));
     store.log(actor, `time-${value.kind}`, 'clock', event.id, null, event);
     return event;
   });
