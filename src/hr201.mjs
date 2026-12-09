@@ -5,7 +5,7 @@ import { AppError, permit, saveRecord } from './service.mjs';
 import { saveProfile, localToday } from './profiles.mjs';
 import { HR_MANAGERS, HR_TEAM, DIRECTORY, DASHBOARD, SENSITIVE_IDS } from './roles.mjs';
 import { personalNames, titleCase } from './names.mjs';
-import { leaveBalance, leaveFraction } from './engine.mjs';
+import { leaveBalance, leaveFraction, leaveCycle } from './engine.mjs';
 import { assertMakerCanChange, lockedFields } from './field-locks.mjs';
 import { scheduleOf, applyScheduleFromForm } from './work-schedule.mjs';
 import { disableLoginsFor } from './offboarding.mjs';
@@ -318,12 +318,15 @@ export function leaveCredits(store, actor, id, year = Number(localToday().slice(
   if (!e) throw new AppError('Employee not found.', 404);
   const asOf = year === Number(localToday().slice(0, 4)) ? localToday() : `${year}-12-31`;
   const entries = profileOf(store, id, 'leave').entitlements || [];
+  // The entitlement cycle (calendar year for pre-2026 hires, employment-anniversary window for 2026+ hires) is the
+  // same for every leave type of this employee; the UI shows the applicable period and next renewal date once.
+  const cycle = leaveCycle(e, asOf);
   return {
-    year, canEdit: LEAVE_EDITORS.includes(actor.role),
+    year, cycle, canEdit: LEAVE_EDITORS.includes(actor.role),
     types: state.leaveTypes.filter(t => t.paid && t.affectsPayroll !== false && t.accrual !== 'none').map(t => {
-      const m = entries.find(x => x.typeId === t.id && x.effectiveYear === year), b = leaveBalance({ ...state, employeeProfiles: [{ employeeId: id, section: 'leave', entitlements: entries }] }, e, t, asOf);
-      // Approved leave of this type in the year (the dates behind "Used in the system").
-      const taken = state.leaves.filter(l => l.employeeId === id && l.typeId === t.id && l.status === 'approved').map(l => ({ startDate: l.startDate, endDate: l.endDate, startTime: l.startTime || '', endTime: l.endTime || '', half: (l.partialDates || []).length > 0, reason: l.reason || '', days: (l.countedDates || []).filter(d => d.startsWith(`${year}-`)).reduce((n, d) => n + leaveFraction(l, d), 0) })).filter(x => x.days > 0).sort((a, b) => a.startDate.localeCompare(b.startDate));
+      const m = entries.find(x => x.typeId === t.id && x.effectiveYear === cycle.startYear), b = leaveBalance({ ...state, employeeProfiles: [{ employeeId: id, section: 'leave', entitlements: entries }] }, e, t, asOf);
+      // Approved leave of this type within the cycle (the dates behind "Used in the system").
+      const taken = state.leaves.filter(l => l.employeeId === id && l.typeId === t.id && l.status === 'approved').map(l => ({ startDate: l.startDate, endDate: l.endDate, startTime: l.startTime || '', endTime: l.endTime || '', half: (l.partialDates || []).length > 0, reason: l.reason || '', days: (l.countedDates || []).filter(d => d >= cycle.start && d <= cycle.end).reduce((n, d) => n + leaveFraction(l, d), 0) })).filter(x => x.days > 0).sort((a, b) => a.startDate.localeCompare(b.startDate));
       return { typeId: t.id, name: t.name, policyDays: t.entitledDays, eligible: e.leaveEligibility.includes(t.id), manualCredits: m?.manualCredits ?? null, usedBefore: m?.usedBefore || 0, ...b, taken };
     }),
   };

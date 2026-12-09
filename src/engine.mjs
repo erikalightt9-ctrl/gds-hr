@@ -162,26 +162,45 @@ function earnedEntitlement(e, t, asOf) {
   const completed = Math.max(0, (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + (b.getUTCDate() >= a.getUTCDate() ? 1 : 0));
   return round(t.entitledDays * Math.min(12, completed) / 12);
 }
+// Leave entitlement cycle. Employees hired before 2026 follow the calendar year (Jan 1 - Dec 31). Employees hired in
+// 2026 or later follow a 12-month cycle based on their employment anniversary: a cycle runs from one anniversary to the
+// day before the next and renews on the anniversary date. Determined from the original hire date, never the current year.
+export function leaveCycle(employee, asOf) {
+  const year = Number(asOf.slice(0, 4));
+  const hireYear = employee.startDate ? Number(employee.startDate.slice(0, 4)) : 0;
+  if (!employee.startDate || hireYear < 2026) {
+    return { mode: 'calendar', startYear: year, start: `${year}-01-01`, end: `${year}-12-31`, nextRenewal: `${year + 1}-01-01` };
+  }
+  const mm = Number(employee.startDate.slice(5, 7)) - 1, dd = Number(employee.startDate.slice(8, 10));
+  const anniv = y => { const d = new Date(Date.UTC(y, mm, dd)); return d.getUTCMonth() === mm ? d.toISOString().slice(0, 10) : `${y}-02-28`; };  // Feb 29 -> Feb 28 in common years
+  let sy = year; if (asOf < anniv(sy)) sy -= 1;
+  const nextRenewal = anniv(sy + 1);
+  return { mode: 'anniversary', startYear: sy, start: anniv(sy), end: new Date(Date.parse(nextRenewal) - 86400000).toISOString().slice(0, 10), nextRenewal };
+}
+const prevDay = d => new Date(Date.parse(d) - 86400000).toISOString().slice(0, 10);
+const addMonths = (d, n) => { const t = new Date(`${d}T00:00:00Z`), day = t.getUTCDate(); t.setUTCDate(1); t.setUTCMonth(t.getUTCMonth() + n); const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); t.setUTCDate(Math.min(day, last)); return t.toISOString().slice(0, 10); };
 export function leaveBalance(state, employee, type, asOf) {
+  const cycle = leaveCycle(employee, asOf), sy = cycle.startYear;
   const custom = state.employeeProfiles?.find(p => p.employeeId === employee.id && p.section === 'leave');
-  const override = custom?.entitlements.filter(e => e.typeId === type.id && e.annualDays !== null && e.annualDays !== undefined && e.effectiveYear <= Number(asOf.slice(0, 4))).sort((a, b) => b.effectiveYear - a.effectiveYear)[0];
-  const priorOverride = custom?.entitlements.filter(e => e.typeId === type.id && e.annualDays !== null && e.annualDays !== undefined && e.effectiveYear <= Number(asOf.slice(0, 4)) - 1).sort((a, b) => b.effectiveYear - a.effectiveYear)[0];
-  // Typed in the 201 file for this exact year: credits granted (replaces the policy amount) and days used before the system.
-  const manual = custom?.entitlements.find(e => e.typeId === type.id && e.effectiveYear === Number(asOf.slice(0, 4)));
+  // Credits typed in the 201 file are keyed by the cycle's starting year (the calendar year for pre-2026 hires).
+  const override = custom?.entitlements.filter(e => e.typeId === type.id && e.annualDays !== null && e.annualDays !== undefined && e.effectiveYear <= sy).sort((a, b) => b.effectiveYear - a.effectiveYear)[0];
+  const priorOverride = custom?.entitlements.filter(e => e.typeId === type.id && e.annualDays !== null && e.annualDays !== undefined && e.effectiveYear <= sy - 1).sort((a, b) => b.effectiveYear - a.effectiveYear)[0];
+  // Typed in the 201 file for this exact cycle: credits granted (replaces the policy amount) and days used before the system.
+  const manual = custom?.entitlements.find(e => e.typeId === type.id && e.effectiveYear === sy);
   const originalType = type;
   if (override) type = { ...type, entitledDays: override.annualDays };
-  const year = Number(asOf.slice(0, 4));
   const approved = state.leaves.filter(l => l.employeeId === employee.id && l.typeId === type.id && l.status === 'approved');
   const counted = l => l.countedDates || leaveDates(employee, type, l.startDate, l.endDate);
-  const usedIn = y => approved.reduce((s, l) => s + counted(l).filter(d => d.startsWith(`${y}-`)).reduce((n, d) => n + leaveFraction(l, d), 0), 0);
-  const priorEntitlement = earnedEntitlement(employee, priorOverride ? { ...originalType, entitledDays: priorOverride.annualDays } : originalType, `${year - 1}-12-31`);
-  const carryEntitled = Math.min(type.carryOverDays, Math.max(0, priorEntitlement - usedIn(year - 1)));
-  const expiry = new Date(Date.UTC(year, type.expirationMonths, 0)).toISOString().slice(0, 10);
-  const consumedBeforeExpiry = Math.min(carryEntitled, approved.reduce((sum, l) => sum + counted(l).filter(d => d.startsWith(`${year}-`) && d <= expiry).reduce((n, d) => n + leaveFraction(l, d), 0), 0));
-  // Expired, unused carry is removed; carry already consumed must not consume this year's grant twice.
+  const usedIn = (from, to) => approved.reduce((s, l) => s + counted(l).filter(d => d >= from && d <= to).reduce((n, d) => n + leaveFraction(l, d), 0), 0);
+  const prior = leaveCycle(employee, prevDay(cycle.start));
+  const priorEntitlement = earnedEntitlement(employee, priorOverride ? { ...originalType, entitledDays: priorOverride.annualDays } : originalType, prior.end);
+  const carryEntitled = Math.min(type.carryOverDays, Math.max(0, priorEntitlement - usedIn(prior.start, prior.end)));
+  const expiry = prevDay(addMonths(cycle.start, type.expirationMonths));
+  const consumedBeforeExpiry = Math.min(carryEntitled, usedIn(cycle.start, expiry < cycle.end ? expiry : cycle.end));
+  // Expired, unused carry is removed; carry already consumed must not consume this cycle's grant twice.
   const carry = asOf <= expiry ? carryEntitled : consumedBeforeExpiry;
-  const entitled = manual && manual.manualCredits !== null && manual.manualCredits !== undefined ? manual.manualCredits : earnedEntitlement(employee, type, asOf), used = round(usedIn(year) + (manual?.usedBefore || 0));
-  return { entitled, carry, used, usedBefore: manual?.usedBefore || 0, expired: Math.max(0, carryEntitled - carry), available: round(Math.max(0, entitled + carry - used)) };
+  const entitled = manual && manual.manualCredits !== null && manual.manualCredits !== undefined ? manual.manualCredits : earnedEntitlement(employee, type, asOf), used = round(usedIn(cycle.start, cycle.end) + (manual?.usedBefore || 0));
+  return { entitled, carry, used, usedBefore: manual?.usedBefore || 0, expired: Math.max(0, carryEntitled - carry), available: round(Math.max(0, entitled + carry - used)), cycleMode: cycle.mode, cycleStart: cycle.start, cycleEnd: cycle.end, nextRenewal: cycle.nextRenewal };
 }
 // Salary encoded by HR for months before the system went live. A month that already has posted payroll for the
 // employee is counted from payroll only, so nothing is counted twice.
