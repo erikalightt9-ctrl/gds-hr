@@ -16,15 +16,15 @@ export function manilaStamp(unixSeconds) {
   const hour = parts.hour === '24' ? '00' : parts.hour;
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${hour}:${parts.minute}` };
 }
-const ymd = date => Number(date.replaceAll('-', ''));
+export const ymd = date => Number(date.replaceAll('-', ''));
 const dayText = n => { const s = String(n); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`; };
-function shiftDate(date, days) {
+export function shiftDate(date, days) {
   const t = new Date(`${date}T00:00:00Z`);
   t.setUTCDate(t.getUTCDate() + days);
   return t.toISOString().slice(0, 10);
 }
 
-async function tenantToken(creds, fetchImpl) {
+export async function tenantToken(creds, fetchImpl) {
   const base = creds.domain === 'lark' ? 'https://open.larksuite.com' : 'https://open.feishu.cn';
   const response = await fetchImpl(`${base}/open-apis/auth/v3/tenant_access_token/internal`, {
     method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
@@ -34,14 +34,14 @@ async function tenantToken(creds, fetchImpl) {
   if (!response.ok || body.code !== 0 || !body.tenant_access_token) throw new Error(explainFeishuFailure(body, response.status));
   return { token: body.tenant_access_token, base };
 }
-async function feishuPost(fetchImpl, url, token, payload) {
+export async function feishuPost(fetchImpl, url, token, payload) {
   const response = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8', Authorization: `Bearer ${token}` }, body: JSON.stringify(payload), signal: AbortSignal.timeout(20000) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || (body.code !== 0 && body.code !== undefined)) throw new Error(explainFeishuFailure(body, response.status));
   return body;
 }
 
-function mappedEmployees(store) {
+export function mappedEmployees(store) {
   ensureFeishuTables(store);
   const state = store.read();
   return store.db.prepare('SELECT * FROM feishu_employees').all().map(row => ({
@@ -49,7 +49,7 @@ function mappedEmployees(store) {
   })).filter(item => item.employee);
 }
 
-async function resolveUserId(store, item, creds, token, base, fetchImpl) {
+export async function resolveUserId(store, item, creds, token, base, fetchImpl) {
   if (item.row.user_id) return item.row.user_id;
   if (item.row.email) {
     const body = await feishuPost(fetchImpl, `${base}/open-apis/contact/v3/users/batch_get_id?user_id_type=user_id`, token, { emails: [item.row.email] });
