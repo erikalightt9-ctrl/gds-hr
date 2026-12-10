@@ -192,7 +192,7 @@ export function createFiles(ctx) {
     root.querySelector('[data-photo]')?.addEventListener('error', event => event.target.remove());
     root.querySelector('[data-photo]')?.addEventListener('load', event => event.target.parentElement.classList.add('has-photo'));
     root.addEventListener('click', event => onProfileClick(event, record, checklist, extras));
-    root.addEventListener('change', event => { if (!event.target.matches('[data-att-month]')) return; attMonth = event.target.value; root.querySelector('[data-att-box]').innerHTML = attendanceHtml(record.id); });
+    root.addEventListener('change', event => { if (!event.target.matches('[data-att-month]')) return; attMonth = event.target.value; attFilter = ''; root.querySelector('[data-att-box]').innerHTML = attendanceHtml(record.id); });
   }
   const dl = rows => boxes(rows);   // all profile details use the boxed field layout
   // Read-only field boxes and section cards come from hr-common.js, shared with the employee portal.
@@ -235,6 +235,7 @@ export function createFiles(ctx) {
   function employmentRows(record) { const f = record.form; return [['Employee number', record.number], ['Subsidiary', f.employment.department], ['Position', f.employment.position], ['Job level', f.employment.jobLevel], ['Employment type', f.employment.employmentType], ['Classification', f.employment.classification], ['Status', f.employment.status], ['Immediate supervisor', f.employment.supervisor], ['Work location', f.employment.workLocation], ['Date hired', fmtDate(f.employment.dateHired)], ['Contract start', f.employment.contractStart && fmtDate(f.employment.contractStart)], ['Contract end', f.employment.contractEnd && fmtDate(f.employment.contractEnd)], ['Probation end', f.employment.probationEnd && fmtDate(f.employment.probationEnd)], ['Performance review', f.employment.reviewDate && fmtDate(f.employment.reviewDate)]]; }
   // Attendance history for one month: recorded attendance and approved leave, newest first.
   let attMonth = '';
+  let attFilter = '';   // when set to a CHIP key, the day table shows only rows of that status (legend chips toggle it)
   // Consolidated Attendance History (Nov 20, 2026): every date of the month in order, from the server (attendance-days):
   // kind of day, time in / out, late, gaps (Missing Time-In, Missing Time-Out, No Time-In / Time-Out), days recorded but
   // not yet approved (Attendance for Verification), the correction case, remarks and off-site reasons / places.
@@ -258,8 +259,13 @@ export function createFiles(ctx) {
     const remarks = d => [d.explanation ? esc(d.explanation) : '', ...d.offsite.map(o => `Off-site ${o.kind === 'in' ? 'time in' : 'time out'} ${esc(o.time)}${o.reason ? ` — ${esc(o.reason)}` : ''}${o.place || o.latitude !== null ? ` · ${where(o)}` : ''}`)].filter(Boolean).join('<br>');
     const n = k => list.filter(d => d.issue === k).length;
     const counts = `${list.filter(d => d.status === 'present').length} present · ${n('missing-in')} missing time-in · ${n('missing-out')} missing time-out · ${n('no-record') + list.filter(d => d.absentByHr).length} absent · ${list.filter(verify).length} for verification`;
-    const legend = `<div class="att-legend">${Object.keys(CHIP).map(k => chip(k)).join('')}</div>`;
-    return `<p class="legend">${counts}</p>${legend}` + table(['Date', 'Day', 'Time in', 'Time out', 'Late (min)', 'Hours worked', 'Status', 'Remarks'], list.map(d => [day(d.date), kindCell(d), esc(d.timeIn || '—'), esc(d.timeOut ? `${d.timeOut}${d.endNextDay ? ' (+1)' : ''}` : '—'), d.flexible ? '—' : d.late || '—', d.hoursWorked === null || d.hoursWorked === undefined ? '—' : `<strong>${d.hoursWorked.toFixed(2)} h</strong>${d.regularHours && d.hoursWorked < d.regularHours && d.kind === 'workday' ? `<br><small class="att-overdue">${(d.regularHours - d.hoursWorked).toFixed(2)} h short</small>` : ''}`, statusCell(d), `<span class="wrap">${remarks(d)}</span>`]), 'No days in this month.');
+    // Which legend chip(s) each day matches, so clicking a chip filters the table to those rows.
+    const rowKeys = d => { const ks = []; if (d.issue) ks.push(d.issue); if (d.absentByHr) ks.push('no-record'); if (verify(d)) ks.push('verify'); if (d.kind && d.kind !== 'workday' && CHIP[d.kind]) ks.push(d.kind); return ks; };
+    const countOf = k => list.filter(d => rowKeys(d).includes(k)).length;
+    const legend = `<div class="att-legend">${Object.keys(CHIP).map(k => { const c = countOf(k), on = attFilter === k; return `<button type="button" class="att-chip ${CHIP[k][1]} att-chip-btn${on ? ' att-chip-on' : ''}" data-att-filter="${k}" aria-pressed="${on}"${c ? '' : ' disabled'}>${esc(CHIP[k][0])}<span class="att-chip-n">${c}</span></button>`; }).join('')}</div>`;
+    const shown = attFilter ? list.filter(d => rowKeys(d).includes(attFilter)) : list;
+    const reset = attFilter ? ` · <button type="button" class="link-button" data-att-filter="${attFilter}">Show all days</button>` : '';
+    return `<p class="legend">${counts}${reset}</p>${legend}` + table(['Date', 'Day', 'Time in', 'Time out', 'Late (min)', 'Hours worked', 'Status', 'Remarks'], shown.map(d => [day(d.date), kindCell(d), esc(d.timeIn || '—'), esc(d.timeOut ? `${d.timeOut}${d.endNextDay ? ' (+1)' : ''}` : '—'), d.flexible ? '—' : d.late || '—', d.hoursWorked === null || d.hoursWorked === undefined ? '—' : `<strong>${d.hoursWorked.toFixed(2)} h</strong>${d.regularHours && d.hoursWorked < d.regularHours && d.kind === 'workday' ? `<br><small class="att-overdue">${(d.regularHours - d.hoursWorked).toFixed(2)} h short</small>` : ''}`, statusCell(d), `<span class="wrap">${remarks(d)}</span>`]), attFilter ? 'No days match this filter.' : 'No days in this month.');
   }
   // Overtime applications of this employee for the month (filed hours, decision, hours payroll can pay); decided on the
   // Attendance → Overtime applications page. Loaded once per open profile (the whole list, filtered here).
@@ -349,8 +355,10 @@ export function createFiles(ctx) {
     }
     if (tab === 'education') return block('🎓', 'Education', table(['Level', 'School', 'Course / strand', 'Years', 'Honors'], extras.education.entries.map(x => [esc(x.level), esc(x.school), esc(x.course || '—'), esc([x.yearFrom, x.yearTo].filter(Boolean).join('–') || '—'), esc(x.honors || '—')]), 'No education recorded.'), editBtn('education', edit));
     if (tab === 'leave') {
-      const L = extras.leave;
-      return block('🌴', `Leave Credits · ${L.year}`, table(['Leave Type', 'Eligibility', 'Credits This Year', 'Used Leave', 'Available'], L.types.map(t => [`<span class="lc-type"><i class="lc-ico" aria-hidden="true">${/vacation/i.test(t.name) ? '✈️' : /sick/i.test(t.name) ? '💊' : /emergency/i.test(t.name) ? '🚨' : /bereave/i.test(t.name) ? '🎗️' : /parent|maternity|paternity/i.test(t.name) && !/solo/i.test(t.name) ? '👪' : /service incentive|sil/i.test(t.name) ? '🏅' : /solo/i.test(t.name) ? '❤️' : /women|9710/i.test(t.name) ? '🌸' : '📅'}</i>${esc(t.name)}</span>`, `<span class="lc-pill ${t.eligible ? 'lc-yes' : 'lc-no'}">${t.eligible ? 'Yes' : 'No'}</span>`, `${t.entitled} day${t.entitled === 1 ? '' : 's'}`, (t.taken || []).length || t.usedBefore ? `<button class="ml-name lc-used" data-leave-dates="${esc(t.typeId)}" title="Show the leave dates">${Math.round(t.used * 100) / 100} day(s)</button>` : `${Math.round(t.used * 100) / 100} day(s)`, `<span class="lc-pill lc-days ${t.available > 0 ? 'lc-yes' : 'lc-no'}">${t.available} day${t.available === 1 ? '' : 's'}</span>`]), 'No paid leave types are configured.'), L.canEdit && !record.archived ? ' <button class="small" data-edit-leave>✎ Edit Leave Credits</button>' : '');
+      const L = extras.leave, c = L.cycle;
+      // Pre-2026 hires: calendar year. 2026+ hires: a 12-month cycle on their employment anniversary.
+      const cycleNote = c ? `<p class="legend lc-cycle">${c.mode === 'anniversary' ? '📅 Anniversary-based cycle' : '📅 Calendar-year cycle'} · Leave period <strong>${fmtDate(c.start)} – ${fmtDate(c.end)}</strong> · Next renewal <strong>${fmtDate(c.nextRenewal)}</strong></p>` : '';
+      return block('🌴', `Leave Credits · ${L.year}`, cycleNote + table(['Leave Type', 'Eligibility', 'Credits This Year', 'Used Leave', 'Available'], L.types.map(t => [`<span class="lc-type"><i class="lc-ico" aria-hidden="true">${/vacation/i.test(t.name) ? '✈️' : /sick/i.test(t.name) ? '💊' : /emergency/i.test(t.name) ? '🚨' : /bereave/i.test(t.name) ? '🎗️' : /parent|maternity|paternity/i.test(t.name) && !/solo/i.test(t.name) ? '👪' : /service incentive|sil/i.test(t.name) ? '🏅' : /solo/i.test(t.name) ? '❤️' : /women|9710/i.test(t.name) ? '🌸' : '📅'}</i>${esc(t.name)}</span>`, `<span class="lc-pill ${t.eligible ? 'lc-yes' : 'lc-no'}">${t.eligible ? 'Yes' : 'No'}</span>`, `${t.entitled} day${t.entitled === 1 ? '' : 's'}`, (t.taken || []).length || t.usedBefore ? `<button class="ml-name lc-used" data-leave-dates="${esc(t.typeId)}" title="Show the leave dates">${Math.round(t.used * 100) / 100} day(s)</button>` : `${Math.round(t.used * 100) / 100} day(s)`, `<span class="lc-pill lc-days ${t.available > 0 ? 'lc-yes' : 'lc-no'}">${t.available} day${t.available === 1 ? '' : 's'}</span>`]), 'No paid leave types are configured.'), L.canEdit && !record.archived ? ' <button class="small" data-edit-leave>✎ Edit Leave Credits</button>' : '');
     }
     if (tab === 'requirements' || tab === 'documents' || tab === 'government') {
       const files = checklist.items.flatMap(i => i.versions.map(v => ({ ...v, current: i.current?.id === v.id })));
@@ -435,6 +443,7 @@ export function createFiles(ctx) {
     const b = event.target.closest('button'); if (!b) return;
     const id = profileId;
     try {
+      if (b.dataset.attFilter) { attFilter = attFilter === b.dataset.attFilter ? '' : b.dataset.attFilter; const box = document.querySelector('[data-att-box]'); if (box) box.innerHTML = attendanceHtml(id); return; }
       if (b.dataset.tabSelect) { tab = b.dataset.tabSelect; await drawProfile(); return; }
       if (b.hasAttribute('data-edit-leave')) { leaveDialog(id, extras.leave); return; }
       if (b.hasAttribute('data-back')) { ctx.setPage('files'); await directory(); return; }

@@ -13,7 +13,7 @@ const ENV_NAME = {
   webhookUrl: 'FEISHU_WEBHOOK_URL', webhookSecret: 'FEISHU_WEBHOOK_SECRET', appId: 'FEISHU_APP_ID', appSecret: 'FEISHU_APP_SECRET',
   encryptKey: 'FEISHU_ENCRYPT_KEY', verificationToken: 'FEISHU_VERIFICATION_TOKEN', smtpUser: 'FEISHU_SMTP_USER', smtpPass: 'FEISHU_SMTP_PASS', mailFrom: 'FEISHU_MAIL_FROM',
 };
-const DEFAULTS = { notifications: false, direct: false, login: false, attendance: false, mail: false, lookbackDays: 7 };
+const DEFAULTS = { notifications: false, direct: false, login: false, attendance: false, leave: false, mail: false, lookbackDays: 7 };
 const ready = new WeakSet();
 
 export function ensureFeishuTables(store) {
@@ -81,7 +81,9 @@ export function feishuHubStatus(store, actor, { origin = '', env = process.env }
   permit(actor, ['admin']);
   const flags = feishuFlags(store);
   const creds = feishuCredentials(store, env);
-  const { lastAttendanceAt, lastAttendanceError, lastAttendanceSummary, lastMailError, ...switches } = flags;
+  const { lastAttendanceAt, lastAttendanceError, lastAttendanceSummary, lastLeaveAt, lastLeaveError, lastLeaveSummary, lastMailError, ...switches } = flags;
+  let pendingLeaveReviews = 0;
+  try { pendingLeaveReviews = store.db.prepare("SELECT COUNT(*) AS n FROM feishu_leave_conflicts WHERE status='pending'").get().n; } catch { /* table not created until the first leave sync */ }
   return {
     ...switches,
     appId: creds.appId || '',
@@ -92,14 +94,18 @@ export function feishuHubStatus(store, actor, { origin = '', env = process.env }
     lastAttendanceAt: lastAttendanceAt || '',
     lastAttendanceError: lastAttendanceError || '',
     lastAttendanceSummary: lastAttendanceSummary || null,
+    lastLeaveAt: lastLeaveAt || '',
+    lastLeaveError: lastLeaveError || '',
+    lastLeaveSummary: lastLeaveSummary || null,
     lastMailError: lastMailError || '',
     pendingConflicts: store.db.prepare("SELECT COUNT(*) AS n FROM feishu_attendance_conflicts WHERE status='pending'").get().n,
+    pendingLeaveReviews,
   };
 }
 
 const saveSchema = z.object({
   notifications: z.boolean().optional(), direct: z.boolean().optional(), login: z.boolean().optional(),
-  attendance: z.boolean().optional(), mail: z.boolean().optional(),
+  attendance: z.boolean().optional(), leave: z.boolean().optional(), mail: z.boolean().optional(),
   lookbackDays: z.number().int().min(1).max(31).optional(),
   secrets: z.object(Object.fromEntries(SECRET_FIELDS.map(name => [name, z.string().max(300).optional()]))).strict().optional(),
   clearSecret: z.enum(SECRET_FIELDS).optional(),
@@ -110,7 +116,7 @@ export function saveFeishuHub(store, actor, input, { env = process.env, origin =
   const v = saveSchema.parse(input);
   const before = feishuFlags(store);
   const next = { ...before };
-  for (const key of ['notifications', 'direct', 'login', 'attendance', 'mail', 'lookbackDays']) if (v[key] !== undefined) next[key] = v[key];
+  for (const key of ['notifications', 'direct', 'login', 'attendance', 'leave', 'mail', 'lookbackDays']) if (v[key] !== undefined) next[key] = v[key];
   if (v.clearSecret) {
     store.db.prepare('DELETE FROM app_secrets WHERE key=?').run(`feishu:${v.clearSecret}`);
   }
@@ -131,12 +137,13 @@ export function saveFeishuHub(store, actor, input, { env = process.env, origin =
   if (next.direct && !(creds.appId && creds.appSecret)) throw new AppError('Direct messages need the Feishu app App ID and App Secret.', 400);
   if (next.login && !(creds.appId && creds.appSecret)) throw new AppError('Feishu sign-in needs the Feishu app App ID and App Secret.', 400);
   if (next.attendance && !(creds.appId && creds.appSecret)) throw new AppError('Attendance sync needs the Feishu app App ID and App Secret.', 400);
+  if (next.leave && !(creds.appId && creds.appSecret)) throw new AppError('Leave sync needs the Feishu app App ID and App Secret.', 400);
   if (next.mail && !(creds.smtpUser && creds.smtpPass && creds.mailFrom)) throw new AppError('Feishu mail needs the mailbox address, app password and From address (FEISHU_SMTP_USER, FEISHU_SMTP_PASS, FEISHU_MAIL_FROM).', 400);
   writeFlags(store, next);
   store.log(actor, 'save', 'integrations', 'feishu-hub', {
-    notifications: !!before.notifications, direct: !!before.direct, login: !!before.login, attendance: !!before.attendance, mail: !!before.mail,
+    notifications: !!before.notifications, direct: !!before.direct, login: !!before.login, attendance: !!before.attendance, leave: !!before.leave, mail: !!before.mail,
   }, {
-    notifications: !!next.notifications, direct: !!next.direct, login: !!next.login, attendance: !!next.attendance, mail: !!next.mail,
+    notifications: !!next.notifications, direct: !!next.direct, login: !!next.login, attendance: !!next.attendance, leave: !!next.leave, mail: !!next.mail,
     secretsChanged: Object.keys(v.secrets || {}).filter(name => (v.secrets[name] || '').trim()),
     cleared: v.clearSecret || '',
   });

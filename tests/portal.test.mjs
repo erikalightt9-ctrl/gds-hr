@@ -239,8 +239,8 @@ test('attendance alert: full name, 12-hour time and Office or the exact address 
   const store = new Store(':memory:');
   try {
     const e = { id: 'E9', name: 'Hernando, Erika Lima' };
-    assert.equal(attendanceAlert(store, e, 'in', '09:00', 'Office'), 'Erika Hernando – Time In: 9:00 AM – Location: Office');
+    assert.equal(attendanceAlert(store, e, 'in', '2026-11-20', '09:00', 'Office'), 'Erika Hernando – Date: Nov 20, 2026 – Time In: 9:00 AM – Location: Office');
     store.db.prepare('INSERT INTO employee_profiles VALUES(?,?,?)').run('E9', 'personal', JSON.stringify({ firstName: 'Ma. Rita', lastName: 'Dormiendo' }));
-    assert.equal(attendanceAlert(store, e, 'out', '18:05', '12 Sample St., Brgy. Example, Makati City'), 'Ma. Rita Dormiendo – Time Out: 6:05 PM – Location: 12 Sample St., Brgy. Example, Makati City');
+    assert.equal(attendanceAlert(store, e, 'out', '2026-11-20', '18:05', '12 Sample St., Brgy. Example, Makati City'), 'Ma. Rita Dormiendo – Date: Nov 20, 2026 – Time Out: 6:05 PM – Location: 12 Sample St., Brgy. Example, Makati City');
   } finally { store.close(); }
 });

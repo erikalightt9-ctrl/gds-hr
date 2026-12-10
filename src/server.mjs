@@ -47,6 +47,7 @@ import { feishuLoginStatus, saveFeishuLogin, feishuLoginAvailable, startFeishu, 
 import { feishuHubStatus, saveFeishuHub, feishuEmployeeMap, saveFeishuEmployee, feishuAllowlist, lookupFeishuEgressIp } from './feishu-hub.mjs';
 import { attachFeishuNotify, sendFeishuNotifyTest, testFeishuApp } from './feishu-notify.mjs';
 import { syncFeishuAttendance, feishuConflictList, resolveFeishuConflict, testFeishuAttendance } from './feishu-attendance.mjs';
+import { syncFeishuLeave, feishuLeaveReviewList, resolveFeishuLeaveReview, feishuLeaveTypes, saveFeishuLeaveType, testFeishuLeave } from './feishu-leave.mjs';
 import { activeMailer, sendFeishuMailTest } from './feishu-mail.mjs';
 import { phoneCheck, setPhoneCheck, loginGate, finishPasskeyLogin, passkeyOptions, registerPasskey, myDevices, rememberDevice, fingerprintOptions, fingerprintSignIn, removePasskey, resetDevices, deviceHash, deviceTokenFromCookie, newDeviceToken } from './devices.mjs';
 import { inbox as approvalInbox, myDecisions } from './approval-chain.mjs';
@@ -325,6 +326,18 @@ export function createApp({ store, origin, setupToken, demo = false, mailer = nu
       if (pathname === '/api/integrations/feishu-hub/attendance/conflicts' && req.method === 'GET') { send(200, feishuConflictList(store, auth.user)); return; }
       const feishuConflict = pathname.match(/^\/api\/integrations\/feishu-hub\/attendance\/conflicts\/([A-Za-z0-9-]+)$/);
       if (feishuConflict && req.method === 'POST') { send(200, resolveFeishuConflict(store, auth.user, feishuConflict[1], await readBody(req))); return; }
+      if (pathname === '/api/integrations/feishu-hub/leave/sync' && req.method === 'POST') {
+        const result = await syncFeishuLeave(store, { fetchImpl, manual: true });
+        if (result.skipped) throw new AppError(result.reason || 'Leave sync is off.', 400);
+        if (!result.ok) throw new AppError(result.error || 'Feishu leave sync failed.', 502);
+        send(200, result); return;
+      }
+      if (pathname === '/api/integrations/feishu-hub/leave/test' && req.method === 'POST') { send(200, await testFeishuLeave(store, auth.user, { fetchImpl })); return; }
+      if (pathname === '/api/integrations/feishu-hub/leave/reviews' && req.method === 'GET') { send(200, feishuLeaveReviewList(store, auth.user)); return; }
+      const feishuLeaveReview = pathname.match(/^\/api\/integrations\/feishu-hub\/leave\/reviews\/([A-Za-z0-9-]+)$/);
+      if (feishuLeaveReview && req.method === 'POST') { send(200, resolveFeishuLeaveReview(store, auth.user, feishuLeaveReview[1], await readBody(req))); return; }
+      if (pathname === '/api/integrations/feishu-hub/leave/types' && req.method === 'GET') { send(200, feishuLeaveTypes(store, auth.user)); return; }
+      if (pathname === '/api/integrations/feishu-hub/leave/types' && req.method === 'POST') { send(200, saveFeishuLeaveType(store, auth.user, await readBody(req))); return; }
       if (pathname === '/api/integrations/feishu-hub/mail/test' && req.method === 'POST') {
         const body = z.object({ to: z.string().trim().max(254) }).strict().parse(await readBody(req));
         send(200, await sendFeishuMailTest(store, auth.user, { to: body.to, fallback: mailer })); return;
@@ -699,7 +712,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const tardinessCheck = () => { try { const sent = runTardinessMemos(store); if (sent.length) console.log(`Monthly tardiness memos sent: ${sent.map(s => `${s.employeeId} (${s.occurrences})`).join(', ')}.`); } catch (error) { console.error('tardiness memo check failed:', error.message); } };
   tardinessCheck(); setInterval(tardinessCheck, 3600000).unref();
   // Attendance requests waiting for HR longer than 48 hours: one HR reminder per request per day; checked every hour.
-  const requestCheck = () => { try { remindOverdueRequests(store); } catch (error) { console.error('attendance request reminder failed:', error.message); } try { refreshCases(store); } catch (error) { console.error('incomplete attendance check failed:', error.message); } try { endOfDayCheck(store); } catch (error) { console.error('end-of-day check failed:', error.message); } try { sendDailyReminders(store, new Date(), id => dpReminderLines(store, id)); } catch (error) { console.error('daily memo / notice reminder failed:', error.message); } try { applyDueSalaryChanges(store); } catch (error) { console.error('salary change apply failed:', error.message); } try { applyDueMovements(store); } catch (error) { console.error('movement apply failed:', error.message); } syncFeishuAttendance(store).then(sync => { if (sync.imported || sync.updated || sync.conflicts) console.log(`Feishu attendance: ${sync.imported || 0} imported, ${sync.updated || 0} updated, ${sync.conflicts || 0} to review.`); }).catch(error => console.error('Feishu attendance sync failed:', error.message)); };
+  const requestCheck = () => { try { remindOverdueRequests(store); } catch (error) { console.error('attendance request reminder failed:', error.message); } try { refreshCases(store); } catch (error) { console.error('incomplete attendance check failed:', error.message); } try { endOfDayCheck(store); } catch (error) { console.error('end-of-day check failed:', error.message); } try { sendDailyReminders(store, new Date(), id => dpReminderLines(store, id)); } catch (error) { console.error('daily memo / notice reminder failed:', error.message); } try { applyDueSalaryChanges(store); } catch (error) { console.error('salary change apply failed:', error.message); } try { applyDueMovements(store); } catch (error) { console.error('movement apply failed:', error.message); } syncFeishuAttendance(store).then(sync => { if (sync.imported || sync.updated || sync.conflicts) console.log(`Feishu attendance: ${sync.imported || 0} imported, ${sync.updated || 0} updated, ${sync.conflicts || 0} to review.`); }).catch(error => console.error('Feishu attendance sync failed:', error.message)); syncFeishuLeave(store).then(sync => { if (sync.imported || sync.pending || sync.conflicts) console.log(`Feishu leave: ${sync.imported || 0} approved, ${sync.pending || 0} pending, ${sync.conflicts || 0} to review.`); }).catch(error => console.error('Feishu leave sync failed:', error.message)); };
   requestCheck(); setInterval(requestCheck, 3600000).unref();
   // Attendance reminders (5 minutes before the scheduled start / after the scheduled end, Philippine Time), every minute.
   const reminderCheck = () => runReminders(store, new Date(), { subject: origin }).catch(error => console.error('attendance reminder check failed:', error.message));

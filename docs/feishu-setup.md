@@ -41,9 +41,9 @@ No trailing slash. The same address is shown on the TimeHub Feishu settings page
 | `contact:user.employee:readonly` | Verified company mailbox (`enterprise_email`) and employee number |
 | `contact:user.id:readonly` | Turn a company email into a Feishu user ID for attendance |
 | `im:message:send_as_bot` | Direct messages from the app bot |
-| `attendance:task:readonly` | Read clock-in / clock-out results |
+| `attendance:task:readonly` | Read clock-in / clock-out results, and approved leave (the `user_approvals` query) |
 
-Then set **availability** (who can use the app) to the employees who will sign in or be synced.
+The same `attendance:task:readonly` scope covers both the clock results and the leave sync. Then set **availability** (who can use the app) to the employees who will sign in or be synced.
 
 Set **data permissions** (通讯录权限范围) to those same people. Attendance also needs a data range in **Feishu Attendance admin → app data permission**. Without it, sync fails with error 1220005.
 
@@ -117,9 +117,10 @@ All four are off by default.
 | Direct messages | The same kinds of employee notices (memo, notice to explain, payroll, acknowledgement reminder, overdue item) go to the mapped person. |
 | Sign in with Feishu | The sign-in page shows **Sign in with Feishu**. The company email must already be on exactly one TimeHub account. If that account has an authenticator, TimeHub still asks for the code. Administrator accounts cannot sign in with Feishu. Password sign-in is unchanged. |
 | Attendance sync | About once an hour, and whenever you press **Sync attendance now**. New days are saved as Feishu, not approved. A day that is already approved, clocked in TimeHub, or corrected by a person is not changed. The difference is listed under **Attendance to review**. |
+| Leave sync | About once an hour, and whenever you press **Sync leave now**. Leave that is **already approved** in Feishu Attendance is recorded in TimeHub as an approved leave, so the employee does not file it again. Each Feishu leave type is matched to a TimeHub leave type under **Leave types** (guessed by name; set it where the guess is wrong). A leave that cannot be matched or applied — unmapped type, the employee is not eligible, not enough credits, it overlaps an existing leave or a posted payroll — waits under **Leave to review** (Retry after you fix it, or Dismiss). A leave later withdrawn in Feishu is flagged there, never cancelled: an approved TimeHub leave is final. |
 | Feishu Mail | Password-reset and other system mail goes out through Feishu, then falls back to `HR_SMTP_*`. |
 
-Use **Test app connection**, **Test notification**, **Test attendance connection**, **Sync attendance now** and **Send test email** before relying on a switch.
+Use **Test app connection**, **Test notification**, **Test attendance connection**, **Sync attendance now**, **Test leave connection**, **Sync leave now** and **Send test email** before relying on a switch.
 
 ## 9. Environment variables
 
@@ -156,6 +157,7 @@ HR_MAIL_FROM=
 - Approve, reject or acknowledge inside Feishu. The card only links to TimeHub.
 - Create a TimeHub account from a Feishu user.
 - Let an administrator skip the TimeHub authenticator. Administrators keep password sign-in. Anyone else who already turned on the authenticator must still enter that code after Feishu.
-- Subscribe to Feishu events. Attendance is pulled on a schedule.
+- Subscribe to Feishu events. Attendance and leave are pulled on a schedule.
 - Overwrite an approved attendance record, a TimeHub clock record, or a record a person corrected.
+- Import leave that is still pending in Feishu, or cancel an approved TimeHub leave when Feishu withdraws it (it is flagged for HR instead). Only leave that is approved in Feishu is imported.
 - Send mail through the Feishu Mail HTTP API. It uses SMTP, which matches the mail TimeHub already sends.
