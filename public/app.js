@@ -1544,10 +1544,12 @@ function renderLogin() {
     };
   }
   const resetLink = /^#reset=([a-f0-9]{64})$/.exec(location.hash);
+  // App-style opening: on a phone / tablet where screen-lock sign-in is set up, ask for it at once (once per app
+  // opening; a cancel leaves the normal form). Not after signing out on purpose, and never on a desktop browser: a
+  // shared office computer must not auto-sign into the last person's account (there, tap Biometrics Login instead).
+  const touchDevice = (() => { try { return matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
   if (resetLink) { history.replaceState(null, '', location.pathname); portal.recovery(resetLink[1]); }
-  // App-style opening: on a phone where screen-lock sign-in is set up, ask for it at once (once per app opening; a
-  // cancel leaves the normal form). Not after signing out on purpose.
-  else if (fingerprintButton && !feishuError && !feishuTotp && !screenLockAsked && screenLockHere.get()) { screenLockAsked = true; screenLockSignIn(true); }
+  else if (touchDevice && fingerprintButton && !feishuError && !feishuTotp && !screenLockAsked && screenLockHere.get()) { screenLockAsked = true; screenLockSignIn(true); }
 }
 // Clear confirmation after a password change (every session is signed out, so the next step is signing in).
 function passwordSaved() {
